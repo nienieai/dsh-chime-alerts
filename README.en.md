@@ -118,7 +118,7 @@ Detailed install, uninstall and troubleshooting: **[docs/INSTALL.md](docs/INSTAL
 
 ## What it looks like
 
-Settings → **Sound alerts**: master switch and three channel chips at the top, ten event cards below (grouped as primary / other / human action needed), then per-workspace mute and diagnostics.
+Settings → **Sound alerts**: master switch and three channel chips at the top, ten event cards below (grouped as completed / failures & interruptions / needs your input), then per-workspace mute and diagnostics.
 
 ![The full sound-alerts settings page: master switch, three channels, ten event cards with browser sound, volume, host alert mode and details, the workspace mute list, and diagnostics (workspace names in the screenshot are samples)](docs/screenshots/settings-dark-zh.png)
 
