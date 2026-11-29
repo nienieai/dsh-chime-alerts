@@ -26,12 +26,14 @@
       "default": "./lib/client.web.js"
     },
     "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "dynamic",
     "locale",
+    "icon.svg",
     "cordis.patch.yml",
     "docs",
     "!docs/screenshots",
