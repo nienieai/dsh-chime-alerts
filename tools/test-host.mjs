@@ -155,6 +155,11 @@ function makeEnv(opts = {}) {
   return { handlers, spawns, jobDoneFns, jobSubs, emit, emitService, pull, runTimers, fsFiles, fsMock }
 }
 
+// v0.6.3：端点准入改成白名单（Host 必须是 loopback 字面量或服务自身 origin，写操作必须带
+// 同源 Origin）——测试请求要带上真实浏览器会发的头。
+const LOCAL_HEADERS = { host: '127.0.0.1:53087', origin: 'http://127.0.0.1:53087', 'sec-fetch-site': 'same-origin' }
+const localReq = (extra) => Object.assign({ headers: Object.assign({}, LOCAL_HEADERS) }, extra || {})
+
 // 假 Session：只带当前 DSH **真实存在**的成员。
 // 关键：故意不提供 `.events`（Session 类没有该成员）——旧代码正是读它，
 // 于是 reason 恒为 undefined，complete/subcomplete/interrupt 永远不响。
@@ -622,7 +627,7 @@ function sessionEventThreeArg(env, session, event) {
       writeHead: (s) => { status = s },
       end: (b) => { body = String(b || '') },
     }
-    await sysgetRoute.handler({ method: 'GET' }, res)
+    await sysgetRoute.handler(localReq({ method: 'GET' }), res)
     ok(status === 200, 'sysget HTTP 200')
     const parsed = JSON.parse(body)
     ok(parsed.hostBeep === true, '启动自动读盘恢复 hostBeep=true（nodeIo 直读 DSH 目录）')
@@ -638,10 +643,10 @@ function sessionEventThreeArg(env, session, event) {
       writeHead: (s) => { status = s },
       end: (b) => { body = String(b || '') },
     }
-    const req = {
+    const req = localReq({
       method: 'POST',
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ hostBeep: false })) },
-    }
+    })
     await syssetRoute.handler(req, res)
     ok(status === 200, 'sysset HTTP 200')
     const parsed = JSON.parse(body)
@@ -652,7 +657,7 @@ function sessionEventThreeArg(env, session, event) {
     let status2 = 0
     let body2 = ''
     const res2 = { writeHead: (s) => { status2 = s }, end: (b) => { body2 = String(b || '') } }
-    await sysgetRoute.handler({ method: 'GET' }, res2)
+    await sysgetRoute.handler(localReq({ method: 'GET' }), res2)
     ok(JSON.parse(body2).hostBeep === false, 'HTTP 写后 sysget 读回 false')
   }
   // v0.5.5：宿主试听端点 sysbeep（POST {kind} → 宿主播该事件宿主音）
@@ -663,10 +668,10 @@ function sessionEventThreeArg(env, session, event) {
       writeHead: (s) => { sbStatus = s },
       end: (b) => { sbBody = String(b || '') },
     }
-    const sbReq = {
+    const sbReq = localReq({
       method: 'POST',
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ kind: 'approval' })) },
-    }
+    })
     await sysbeepRoute.handler(sbReq, sbRes)
     ok(sbStatus === 200 && JSON.parse(sbBody).ok === true, 'sysbeep POST 200 ok')
     await new Promise((r) => setTimeout(r, 30))
@@ -677,15 +682,15 @@ function sessionEventThreeArg(env, session, event) {
     let badStatus = 0
     let badBody = ''
     const badRes = { writeHead: (s) => { badStatus = s }, end: (b) => { badBody = String(b || '') } }
-    const badReq = {
+    const badReq = localReq({
       method: 'POST',
       async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ kind: 'nope' })) },
-    }
+    })
     await sysbeepRoute.handler(badReq, badRes)
     ok(badStatus === 400 && JSON.parse(badBody).ok === false, 'sysbeep 未知种类 400 拒绝')
     let getStatus = 0
     const getRes = { writeHead: (s) => { getStatus = s }, end: () => {} }
-    await sysbeepRoute.handler({ method: 'GET' }, getRes)
+    await sysbeepRoute.handler(localReq({ method: 'GET' }), getRes)
     ok(getStatus === 405, 'sysbeep GET 405')
   }
   // 0.6.0 修正：宿主通知的静态端点。首版漏注册 → 静态版点「测试」POST 到不存在的路径，
@@ -696,8 +701,8 @@ function sessionEventThreeArg(env, session, event) {
       let body = ''
       const res = { writeHead: (s) => { status = s }, end: (b) => { body = String(b || '') } }
       const req = method === 'POST'
-        ? { method, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) } }
-        : { method }
+        ? localReq({ method, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) } })
+        : localReq({ method })
       await sysnotifyRoute.handler(req, res)
       return { status, data: body ? JSON.parse(body) : null }
     }
@@ -722,7 +727,7 @@ function sessionEventThreeArg(env, session, event) {
       let status = 0
       let body = ''
       const res = { writeHead: (s) => { status = s }, end: (b) => { body = String(b || '') } }
-      await eventsRoute.handler({ method: 'GET', url }, res)
+      await eventsRoute.handler(localReq({ method: 'GET', url }), res)
       return { status, data: body ? JSON.parse(body) : null }
     }
     const empty = await call('/dsh-chime-alerts/events?after=0')
@@ -751,7 +756,7 @@ function sessionEventThreeArg(env, session, event) {
     // 非 GET 拒绝
     let postStatus = 0
     const postRes = { writeHead: (s) => { postStatus = s }, end: () => {} }
-    await eventsRoute.handler({ method: 'POST', url: '/dsh-chime-alerts/events' }, postRes)
+    await eventsRoute.handler(localReq({ method: 'POST', url: '/dsh-chime-alerts/events' }), postRes)
     ok(postStatus === 405, '/events POST 405')
   }
 }
@@ -805,7 +810,7 @@ function sessionEventThreeArg(env, session, event) {
   let status2 = 0
   let body2 = ''
   const res2 = { writeHead: (s) => { status2 = s }, end: (b) => { body2 = String(b || '') } }
-  await eventsRoute2.handler({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }, res2)
+  await eventsRoute2.handler(localReq({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }), res2)
   const data2 = JSON.parse(body2)
   const kinds2 = data2.events.map((e) => e.kind)
   ok(status2 === 200 && kinds2.indexOf('jobdone') >= 0, '/events 转发 jobdone（快照已失效，改由宿主下发）')
@@ -841,7 +846,7 @@ function sessionEventThreeArg(env, session, event) {
   let status3 = 0
   let body3 = ''
   const res3 = { writeHead: (s) => { status3 = s }, end: (b) => { body3 = String(b || '') } }
-  await route3.handler({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }, res3)
+  await route3.handler(localReq({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }), res3)
   const kinds3 = JSON.parse(body3).events.map((e) => e.kind)
   ok(status3 === 200 && kinds3.filter((k) => k === 'jobdone').length === 1, 'settled → jobdone 入队一次（registered/killed/subagent 均不计）')
   ok(kinds3.filter((k) => k === 'jobfail').length === 1, 'settled → jobfail 入队一次')
@@ -884,7 +889,7 @@ function sessionEventThreeArg(env, session, event) {
   let status4 = 0
   let body4 = ''
   const res4 = { writeHead: (s) => { status4 = s }, end: (b) => { body4 = String(b || '') } }
-  await route4.handler({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }, res4)
+  await route4.handler(localReq({ method: 'GET', url: '/dsh-chime-alerts/events?after=0' }), res4)
   const data4 = JSON.parse(body4)
   const kinds4 = data4.events.map((e) => e.kind)
   ok(status4 === 200 && kinds4.filter((k) => k === 'jobdone').length === 1, 'jobs.events → jobdone 一次（前台 removed 与重复结算均不计）')
@@ -1059,11 +1064,10 @@ function res() {
   return { state, res: { writeHead: (s) => { state.status = s }, end: (b) => { state.body = b === undefined ? '' : String(b) } } }
 }
 function postReq(payload) {
-  return {
+  return localReq({
     method: 'POST',
-    headers: {},
     async *[Symbol.asyncIterator]() { yield Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)) },
-  }
+  })
 }
 {
   // ① connection 说不行 → 401/403，且不产生任何副作用
@@ -1095,6 +1099,30 @@ function postReq(payload) {
   const rebind = res()
   await sysget.handler({ method: 'GET', headers: { host: 'evil.example:53087' } }, rebind.res)
   ok(rebind.state.status === 403, '无 connection：非 loopback Host（DNS rebinding）被拒')
+  // v0.6.3：rebinding 的真正形态是 Host 与 Origin 都等于攻击者域名 —— 旧判定「两者相等
+  // 即放行」会漏掉它。现在 Host 必须落在 loopback/服务自身 origin 白名单里。
+  const rebindPair = res()
+  await sysget.handler({ method: 'GET', headers: { host: 'evil.example:53087', origin: 'http://evil.example:53087' } }, rebindPair.res)
+  ok(rebindPair.state.status === 403, '无 connection：Host 与 Origin 同为攻击者域名（rebinding）被拒')
+  const rebindPost = res()
+  await sysbeep.handler({ method: 'POST', headers: { host: 'evil.example:53087', origin: 'http://evil.example:53087' }, async *[Symbol.asyncIterator]() { yield Buffer.from('{"kind":"complete"}') } }, rebindPost.res)
+  ok(rebindPost.state.status === 403, '无 connection：rebinding 的 POST 同样被拒')
+  // 写操作必须带 Origin：旧判定在缺 Origin 时只要 Host 是 loopback 就放行
+  const noOriginPost = res()
+  await sysbeep.handler({ method: 'POST', headers: { host: '127.0.0.1:53087' }, async *[Symbol.asyncIterator]() { yield Buffer.from('{"kind":"approval"}') } }, noOriginPost.res)
+  ok(noOriginPost.state.status === 403, '无 connection：缺 Origin 的 POST 被拒')
+  // Origin 与 Host 不同名（localhost ↔ 127.0.0.1）也算跨源
+  const mismatched = res()
+  await sysget.handler({ method: 'GET', headers: { host: '127.0.0.1:53087', origin: 'http://localhost:53087' } }, mismatched.res)
+  ok(mismatched.state.status === 403, '无 connection：Origin 与 Host 不同名被拒')
+  // 浏览器明确标注跨站时直接拒
+  const crossSite = res()
+  await sysget.handler({ method: 'GET', headers: { host: '127.0.0.1:53087', 'sec-fetch-site': 'cross-site' } }, crossSite.res)
+  ok(crossSite.state.status === 403, '无 connection：Sec-Fetch-Site: cross-site 被拒')
+  // 本机同源页面（带齐 Host/Origin/Sec-Fetch-Site）照常放行
+  const sameOrigin = res()
+  await sysget.handler(localReq({ method: 'GET' }), sameOrigin.res)
+  ok(sameOrigin.state.status === 200, '无 connection：本机同源页面（带 Origin）放行')
 }
 {
   // ③ 试听端点限流：同事件 700ms 内第二次 429
@@ -1124,7 +1152,7 @@ function postReq(payload) {
   await sysset.handler(postReq({ hostSounds: { complete: evil } }), w.res)
   ok(w.state.status === 200, 'sysset 接受请求本身（其余字段合法）')
   const g = res()
-  await sysget.handler({ method: 'GET', headers: {} }, g.res)
+  await sysget.handler(localReq({ method: 'GET' }), g.res)
   const parsed = JSON.parse(g.state.body)
   ok(parsed.hostSounds.complete === undefined, '注入串没有进设置（不在白名单 → 丢弃）')
   const before = env.spawns.length
@@ -1144,7 +1172,7 @@ function postReq(payload) {
   }]
   const { sysget } = await bootRoutes({ preseed })
   const g = res()
-  await sysget.handler({ method: 'GET', headers: {} }, g.res)
+  await sysget.handler(localReq({ method: 'GET' }), g.res)
   const parsed = JSON.parse(g.state.body)
   ok(parsed.hostSounds.complete === undefined && parsed.hostSounds.jobfail === undefined, '旧脏 hostSounds 加载后不再生效')
 }

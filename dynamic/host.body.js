@@ -1367,12 +1367,21 @@
           return JSON.parse(Buffer.concat(chunks).toString('utf8'))
         } catch (err) { return null }
       }
-      // ---- v0.6.1 安全修复：路由准入 + 限流 ----
+      // ---- v0.6.1 安全修复 + v0.6.3 收紧：路由准入 + 限流 ----
       // DSH 的 webServer 只按 pathname 派发（dsh-host-webserver 里没有任何 auth 钩子），
       // Host/Origin 校验与会话鉴权只做在 /api 通道上（dsh-client-connection）。插件自定义
       // 路由必须自己接 connection.requestRejection，否则任意网页一次跨站 POST 就能
-      // 写设置（进而触发 VBS 注入链）或刷系统通知。没有 connection 服务时退回
-      // 「Origin 必须与 Host 同源 + Host 必须是 loopback」的保守判定。
+      // 写设置（进而触发 VBS 注入链）或刷系统通知。
+      //
+      // 没有 connection 服务时（精简宿主 / 只有 webServer 的组合）退回本地判定。v0.6.2 的
+      // 判定是「Origin 与 Host 相等就放行」，能被 DNS rebinding 绕过：攻击页在 evil.example，
+      // 把该域解析到 127.0.0.1 后请求 http://evil.example:端口/…，浏览器发来的
+      // Host 与 Origin 都是 evil.example，两者相等 → 放行。现在改成**白名单**：
+      //   - Host 必须是 loopback 字面量（127.0.0.1 / localhost / [::1]）或服务自身 origin；
+      //   - 写操作（非 GET/HEAD）必须带 Origin，且与本机同源；
+      //   - Origin 出现时必须与 Host 一致；
+      //   - Sec-Fetch-Site 出现时只接受 same-origin / none。
+      // DNS rebinding 下 Host 仍然是攻击者的域名，进不了白名单，于是被拒。
       let wsOriginHost = null
       const connectionSvc = () => {
         try {
@@ -1392,24 +1401,29 @@
           const o = (req.headers && req.headers.origin) ? String(req.headers.origin) : ''
           if (o === '' || o === 'null') return ''
           const u = new URL(o)
-          return u.hostname.toLowerCase()
+          return u.hostname.toLowerCase().replace(/^\[/, '').replace(/\]$/, '')
         } catch (err) { return '' }
       }
-      const loopbackHost = (h) => h === '' || h === '127.0.0.1' || h === 'localhost' || h === '::1'
+      const loopbackHost = (h) => h === '127.0.0.1' || h === 'localhost' || h === '::1'
+      const hostAllowed = (h) => h !== '' && (loopbackHost(h) || (wsOriginHost !== null && h === wsOriginHost))
       // 0 = 放行；401/403 = 拒绝（照抄 DSH 的语义）
       const routeRejection = (req) => {
         const conn = connectionSvc()
         if (conn !== null) {
           try {
-            const rej = conn.requestRejection({ headers: req.headers })
+            const rej = conn.requestRejection({ headers: (req && req.headers) ? req.headers : {} })
             if (rej === 401 || rej === 403) return rej
             return 0
           } catch (err) {}
         }
+        const host = hostOfHeader(req)
+        if (!hostAllowed(host)) return 403
+        const method = String((req && req.method) || '').toUpperCase()
         const oh = originHostOf(req)
-        const hhHost = hostOfHeader(req)
-        if (oh !== '' && oh !== hhHost) return 403
-        if (oh === '' && !loopbackHost(hhHost) && hhHost !== wsOriginHost) return 403
+        if (method !== 'GET' && method !== 'HEAD' && oh === '') return 403
+        if (oh !== '' && (!hostAllowed(oh) || oh !== host)) return 403
+        const site = String((req && req.headers && req.headers['sec-fetch-site']) || '').toLowerCase()
+        if (site !== '' && site !== 'same-origin' && site !== 'none') return 403
         return 0
       }
       const guard = (req, res) => {
