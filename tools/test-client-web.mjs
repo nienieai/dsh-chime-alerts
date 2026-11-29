@@ -10,6 +10,13 @@ const source = readFileSync(new URL('../lib/client.web.js', import.meta.url), 'u
 // 版本号从 package.json 取，避免发版时测试里的硬编码字符串也跟着漂（0.6.1 就漂过一次）
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 
+// 没有 locale 服务时，客户端用 navigator.language 决定默认语言（lib/client.web.js 的
+// navLang → LANG）。这个值随运行平台变化：Windows 开发机是 zh-CN，GitHub 的 Linux
+// runner 是 en-US，于是「默认语言下 label 返回中文」「总开关存在」这类中文文案断言
+// 只在本地过、到 CI 整片翻（v0.6.3 发版就卡在这里）。测试里固定成 zh-CN；要验英文
+// 界面走 makeEnv(..., 'en-US') 注入 locale 服务，不依赖这个默认值。
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
+
 let failures = 0
 const ok = (cond, label) => {
   if (cond) console.log('PASS', label)
