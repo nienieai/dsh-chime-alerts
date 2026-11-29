@@ -79,7 +79,7 @@
 ## 四、发布命令（备忘）
 
 ```sh
-npm test                       # 470 项断言（宿 187 / 动态 146 / 静态 137）
+npm test                       # 310 项断言（宿主 173 / 客户端 137）
 npm run check                  # 语法 + 版本一致性 + 生成物一致性
 npm pack --dry-run             # 核对发布物清单
 npm publish                    # 需要维护者终端做 2FA（--otp 或网页 /auth/cli/*）

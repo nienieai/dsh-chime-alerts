@@ -561,7 +561,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   ok(env.oscs.length === n, '3s 节流生效（同来源不重复）')
 }
 
-// 9. 设置页渲染 10 张事件卡片 + 四个开关（静态版含宿主蜂鸣开关）
+// 9. 设置页渲染 10 张事件卡片 + 四个开关（静态版含宿主提醒开关）
 {
   const env = makeEnv()
   const page = render(env.slotRegs.find((r) => r.options.name === 'settings.section').component())
@@ -569,7 +569,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   ok(byText(page, '声音提醒') !== undefined, '总开关存在')
   ok(byText(page, '网页响铃') !== undefined, '网页响铃开关存在')
   ok(byText(page, '网页通知') !== undefined, '网页通知开关存在')
-  ok(byText(page, '宿主蜂鸣') !== undefined, '宿主蜂鸣开关存在')
+  ok(page.find((n) => n.type === 'button' && n.props && n.props['data-chip'] === 'hostBeep') !== undefined, '宿主提醒开关存在')
   ok(byText(page, '插件授权') !== undefined, '渲染「插件授权」事件行')
   ok(page.filter((n) => n.type === 'input' && n.props && n.props.type === 'range' && n.props.min === 0 && n.props.max === 100).length === 10, '每个事件都有常驻音量滑条（不再折叠隐藏）')
 }

@@ -32,13 +32,12 @@ DSH 的 `webServer` 只按路径派发，**不给插件路由做鉴权**（Host/
 - **本机用户即同权限**：能读写你的用户目录、能以你的身份跑进程的本地程序，不受上面这些约束。
 - **杀毒软件**：Windows 的系统通知需要借 `powershell.exe` 调 WinRT，且是隐藏窗口运行；部分安全软件（如火绒）会把「隐藏运行 PowerShell」判为可疑并弹窗。插件默认不启用宿主提醒，开启时会弹窗说明；介意就只用「响铃」或关闭。macOS/Linux 的通知不经过 PowerShell。
 - **浏览器通知**依赖页面授权；页面关闭后只有宿主侧（响铃/通知）照常工作。
-- **动态安装**：`cordis_define` 粘贴的是纯 JS 源码（`dynamic/host.body.js` + `lib/client.js`），可在激活前逐行审阅；插件不下载、不执行任何外部代码。
 
 ## 供应链
 
 - 无运行时依赖（`peerDependencies` 只有 `@deepseek-ai/cordis`，由宿主提供）。
 - 仓库内**没有预编译二进制**，也没有 `preinstall`/`install`/`postinstall` 钩子。
-- 发布的 tarball 只含 `lib/`、`dynamic/`、`cordis.patch.yml`、`docs/`、`CHANGELOG.md`、`README.md`、`SECURITY.md`；`tools/`（测试与截图脚本）不随包发布。
+- 发布的 tarball 只含 `lib/`、`locale/`、`icon.svg`、`cordis.patch.yml`、`docs/`、`CHANGELOG.md`、`README.md`、`README.en.md`、`CONTRIBUTING.md`、`THIRD_PARTY.md`、`SECURITY.md`；`tools/`（测试与截图脚本）不随包发布。第三方图标与运行时系统组件见 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
 ## 报告问题
 

@@ -1,5 +1,5 @@
 // 宿主半逻辑冒烟测试：node tools/test-host.mjs（Node 可跑，无需 DSH）
-// 用假 ctx / harness 驱动 host.js，断言九类事件的检测、节流、拉取过滤与蜂鸣。
+// v0.6.3：只保留静态安装这一形态 —— 假 ctx + 假 webServer，全部经 HTTP 端点驱动。
 import { readFileSync } from 'node:fs'
 import { createHostPlugin } from '../lib/host.js'
 
@@ -11,9 +11,12 @@ const ok = (cond, label) => {
   else { failures++; console.log('FAIL', label) }
 }
 
-function makeEnv(opts = {}) {
+// 端点准入要求 Host/Origin 白名单 —— 测试请求带上真实浏览器会发的头
+const LOCAL_HEADERS = { host: '127.0.0.1:53087', origin: 'http://127.0.0.1:53087', 'sec-fetch-site': 'same-origin' }
+const localReq = (extra) => Object.assign({ headers: Object.assign({}, LOCAL_HEADERS) }, extra || {})
+
+async function makeEnv(opts = {}) {
   const listeners = {}
-  const handlers = {}
   const spawns = []
   const jobDoneFns = []
   // v0.5.8：DSH 0.2.0 的 jobs 服务没有 onJobDone，只有 subscribe(filter, listener)
@@ -99,10 +102,7 @@ function makeEnv(opts = {}) {
         return { onJobDone: (fn) => { jobDoneFns.push(fn) } }
       }
       if (name === 'dshHomePath') return (...parts) => ['C:/Users/ns/.dsh', ...parts].join('/')
-      if (name === 'webServer') {
-        if (!opts.webServerRegister) return undefined
-        return { register: opts.webServerRegister }
-      }
+      if (name === 'webServer') return { register: opts.webServerRegister ?? ((route) => { routes.push(route); return () => {} }) }
       return undefined
     },
     on(event, fn) { (listeners[event] ??= []).push(fn) },
@@ -121,44 +121,76 @@ function makeEnv(opts = {}) {
     interval() {},
     effect(fn) { const d = fn && fn(); return typeof d === 'function' ? d : () => {} },
   }
-  const harness = opts.noHarness
-    ? undefined
-    : Object.assign({ handle: (method, fn) => { handlers[method] = fn } }, opts.harnessExtra || {})
-  // 静态模式（noHarness）模拟 lib/index.js 注入的 nodeIo 直通车
-  const nodeIo = opts.noHarness
-    ? {
-        isStatic: true,
-        readText: (abs) => { const v = fsFiles.get('n:' + abs); if (v === undefined) throw new Error('ENOENT'); return v },
-        writeText: (abs, content) => { fsFiles.set('n:' + abs, content); return { version: 1 } },
-        exists: (abs) => fsFiles.has('n:' + abs),
-        join: (...parts) => parts.join('/').replace(/\/+/g, '/'),
-        dirname: (p) => p.replace(/[\\/][^\\/]+$/, ''),
-      }
-    : undefined
+  const routes = []
+  // lib/index.js 注入的 node:fs 直通车（假实现：n: 前缀 + 绝对路径）
+  const nodeIo = {
+    readText: (abs) => { const v = fsFiles.get('n:' + abs); if (v === undefined) throw new Error('ENOENT'); return v },
+    writeText: (abs, content) => { fsFiles.set('n:' + abs, content); return { version: 1 } },
+    exists: (abs) => fsFiles.has('n:' + abs),
+    join: (...parts) => parts.join('/').replace(/\/+/g, '/'),
+    dirname: (p) => p.replace(/[\\/][^\\/]+$/, ''),
+  }
   // v0.6.1：宿主半是 ESM 模块，测试直接 import 工厂，不再 eval 源码。
-  // dynamicLike 仍保留语义差别：动态安装拿不到 nodeIo（第三参为 undefined）。
-  const dynamicLike = opts.dynamicLike === true
-  const plugin = createHostPlugin(ctx, harness, dynamicLike ? undefined : nodeIo)
-  plugin.apply(ctx)
+  const realPlatform = process.platform
+  if (typeof opts.platform === 'string' && opts.platform !== '') {
+    Object.defineProperty(process, 'platform', { value: opts.platform, configurable: true })
+  }
+  const plugin = createHostPlugin(ctx, nodeIo)
+  try { plugin.apply(ctx) } finally {
+    if (typeof opts.platform === 'string' && opts.platform !== '') {
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+    }
+  }
   const emit = (event, ...args) => { for (const fn of listeners[event] ?? []) fn(...args) }
   // v0.5.4：模拟 internal/service 事件（jobs 服务晚挂载）
   const emitService = (name) => {
     if (name === 'jobs') jobsAvailable = true
     for (const fn of listeners['internal/service'] ?? []) fn(name)
   }
-  const pull = () => handlers.pull({ sessionId: null, after: 0 })
+  // 路由注册在 apply 的异步启动里完成，等一拍再用
+  await new Promise((r) => setTimeout(r, 20))
+  const routeOf = (p) => routes.find((rt) => rt.path === '/dsh-chime-alerts/' + p)
+  const callRoute = async (p, method, payload) => {
+    const route = routeOf(p)
+    if (route === undefined) throw new Error('route missing: ' + p)
+    let status = 0
+    let body = ''
+    const res = { writeHead: (s) => { status = s }, end: (b) => { body = b === undefined ? '' : String(b) } }
+    const req = method === 'GET'
+      ? localReq({ method })
+      : localReq({ method, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)) } })
+    await route.handler(req, res)
+    return { status, data: body ? JSON.parse(body) : null }
+  }
+  const callOrData = async (p, method, payload) => {
+    const out = await callRoute(p, method, payload)
+    const data = out.data === null ? { ok: false } : out.data
+    return Object.assign({}, data, { _status: out.status })
+  }
+  // 旧测试直接调这些「handler」；现在它们就是 HTTP 端点的薄封装
+  const handlers = {
+    sysget: async () => callOrData('sysget', 'GET'),
+    sysset: async (args) => callOrData('sysset', 'POST', args),
+    sysbeep: async (args) => callOrData('sysbeep', 'POST', args),
+    sysnotify: async (args) => callOrData('sysnotify', 'POST', args),
+  }
+  // /events 的 handler 是同步的，pull 保持同步语义（旧测试大量直接读 .events）
+  const pull = (args) => {
+    const route = routeOf('events')
+    if (route === undefined) return { boot: '', seq: 0, events: [] }
+    const after = args && typeof args.after === 'number' ? args.after : 0
+    let body = ''
+    const res = { writeHead: () => {}, end: (b) => { body = b === undefined ? '' : String(b) } }
+    route.handler(localReq({ method: 'GET', url: '/dsh-chime-alerts/events?after=' + after }), res)
+    return body ? JSON.parse(body) : { boot: '', seq: 0, events: [] }
+  }
   // 推进挂起的 timeout（immediateTimers: false 时才有内容）
   const runTimers = () => {
     const batch = timers.splice(0, timers.length)
     for (const t of batch) if (!t.cancelled) t.fn()
   }
-  return { handlers, spawns, jobDoneFns, jobSubs, emit, emitService, pull, runTimers, fsFiles, fsMock }
+  return { handlers, routes, spawns, jobDoneFns, jobSubs, emit, emitService, pull, runTimers, fsFiles, fsMock, callRoute }
 }
-
-// v0.6.3：端点准入改成白名单（Host 必须是 loopback 字面量或服务自身 origin，写操作必须带
-// 同源 Origin）——测试请求要带上真实浏览器会发的头。
-const LOCAL_HEADERS = { host: '127.0.0.1:53087', origin: 'http://127.0.0.1:53087', 'sec-fetch-site': 'same-origin' }
-const localReq = (extra) => Object.assign({ headers: Object.assign({}, LOCAL_HEADERS) }, extra || {})
 
 // 假 Session：只带当前 DSH **真实存在**的成员。
 // 关键：故意不提供 `.events`（Session 类没有该成员）——旧代码正是读它，
@@ -197,30 +229,8 @@ function sessionEventThreeArg(env, session, event) {
 
 // 0. 契约回归（v0.5.8）：按形状而非位置识别，两种实参布局都必须工作
 {
-  // 0aa. 动态安装形态：lib/host.js 被当函数体、且**不注入** __nodeIo 时也必须能 apply。
-  //      回归：v0.5.8 之前这里会 ReferenceError: __nodeIo is not defined，
-  //      而 README 方式 B 就是教用户把 lib/host.js 粘进 cordis_define。
-  let threw = null
-  try {
-    makeEnv({ noHarness: false, dynamicLike: true })
-  } catch (err) {
-    threw = err
-  }
-  ok(threw === null, 'lib/host.js 可作为动态函数体求值并 apply（无 __nodeIo 注入）—— ' + (threw === null ? 'ok' : String(threw && threw.message)))
-}
-{
-  // 0ab. 静态形态（注入 nodeIo）同样必须能 apply
-  let threw = null
-  try {
-    makeEnv({ noHarness: true })
-  } catch (err) {
-    threw = err
-  }
-  ok(threw === null, 'lib/host.js 可作为静态函数体求值并 apply（注入 __nodeIo）')
-}
-{
   // 0a. 实测两参布局（真实运行时）必须触发
-  const env = makeEnv()
+  const env = await makeEnv()
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: { toolName: 'write' } })
   const ev = env.pull().events.find((e) => e.kind === 'approval')
   ok(ev !== undefined && ev.tool === 'write', '两参 session/event（实测布局）触发 approval 且带工具名')
@@ -228,20 +238,20 @@ function sessionEventThreeArg(env, session, event) {
 {
   // 0b. 三参布局（类型声明所示）也必须触发——未来 DSH 若真的补上第三个实参，
   //     按位置推断的实现会再次静默失效，按形状挑的不会。
-  const env = makeEnv()
+  const env = await makeEnv()
   sessionEventThreeArg(env, { id: 'root' }, { type: 'approval/asked', data: { toolName: 'write' } })
   ok(env.pull().events.some((e) => e.kind === 'approval'), '三参 session/event 也触发 approval')
 }
 {
   // 0b2. 只有 Session、没有事件对象时不得误判（不能把 Session 当事件）
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('session/event', { id: 'root' })
   ok(!env.pull().events.some((e) => e.kind === 'approval'), '只给 Session 不误判为 approval')
 }
 {
   // 0c. Session 只有 .events（无 ownEvents/snapshotEvents）时不得判定完成——
   //     真实 Session 没有 .events，旧实现依赖它，三类声音全灭。
-  const env = makeEnv()
+  const env = await makeEnv()
   const onlyEvents = { id: 'root', header: { origin: 'main' }, events: [{ type: 'turn/end', data: { reason: { kind: 'completed' } } }] }
   env.emit('agent/status', { agent: { id: 'root', session: onlyEvents, inbox: {} }, status: 'running' })
   env.emit('agent/status', { agent: { id: 'root', session: onlyEvents, inbox: {} }, status: 'idle' })
@@ -249,7 +259,7 @@ function sessionEventThreeArg(env, session, event) {
 }
 {
   // 0d. ownEvents() 为空、snapshotEvents() 有值时（恢复/分叉会话的继承段）仍要判定
-  const env = makeEnv()
+  const env = await makeEnv()
   const restored = {
     id: 'root',
     header: { origin: 'main' },
@@ -263,7 +273,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 1. 任务完成
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('agent/status', { agent: agent('root', 'main', 'completed'), status: 'running' })
   env.emit('agent/status', { agent: agent('root', 'main', 'completed'), status: 'idle' })
   ok(env.pull().events.some((e) => e.kind === 'complete' && e.sessionId === 'root'), '主代理完成 → complete')
@@ -271,7 +281,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 2. 子任务完成（映射回根会话）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('agent/status', { agent: agent('sub1', 'subagent', 'completed'), status: 'running' })
   env.emit('agent/status', { agent: agent('sub1', 'subagent', 'completed'), status: 'idle' })
   ok(env.pull().events.some((e) => e.kind === 'subcomplete' && e.sessionId === 'root'), '子代理完成 → subcomplete（归属根）')
@@ -279,7 +289,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 3. 其他打断
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('agent/status', { agent: agent('root', 'main', 'aborted'), status: 'running' })
   env.emit('agent/status', { agent: agent('root', 'main', 'aborted'), status: 'idle' })
   ok(env.pull().events.some((e) => e.kind === 'interrupt'), 'aborted → interrupt')
@@ -287,7 +297,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 4. 需要授权
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: { toolName: 'write' } })
   const ev = env.pull().events.find((e) => e.kind === 'approval')
   ok(ev !== undefined && ev.tool === 'write', 'approval/asked → approval（含工具名）')
@@ -295,21 +305,21 @@ function sessionEventThreeArg(env, session, event) {
 
 // 5. Agent 提问
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('tools/execute', { name: 'ask_user_question', agent: { id: 'root' } }, () => {})
   ok(env.pull().events.some((e) => e.kind === 'question'), 'ask_user_question → question')
 }
 
 // 6. 计划评审
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('tools/execute', { name: 'exit_plan_mode', agent: { id: 'root' } }, () => {})
   ok(env.pull().events.some((e) => e.kind === 'planreview'), 'exit_plan_mode → planreview')
 }
 
 // 6b. 动态插件授权（cordis_run 返回 awaiting user approval → pluginapproval；v0.4.4/v0.4.6）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('tools/result', { name: 'cordis_run', agent: { id: 'root' }, arguments: { pluginId: 'tst-2' } },
     { message: { content: [{ type: 'text', text: 'tst-2/pkg-2 is awaiting user approval (run-2).' }] } })
   const ev = env.pull().events.find((e) => e.kind === 'pluginapproval')
@@ -318,7 +328,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 6b2. 嵌套结构（会话日志形状 content[].content[].text；v0.4.5 深度收集）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('tools/result', { name: 'cordis_run', agent: { id: 'root' } },
     { message: { content: [{ type: 'tool-result', content: [{ type: 'text', text: 'tst-3/pkg-4 is awaiting user approval (run-4).' }] }] } })
   const ev = env.pull().events.find((e) => e.kind === 'pluginapproval')
@@ -327,33 +337,28 @@ function sessionEventThreeArg(env, session, event) {
 
 // 6c. 其他工具结果不触发 approval
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   env.emit('tools/result', { name: 'pwsh', agent: { id: 'root' } }, { message: { content: [{ type: 'text', text: 'ok' }] } })
   ok(!env.pull().events.some((e) => e.kind === 'approval'), '其他工具结果不触发 approval')
 }
 
 // 7. 目标受阻（v0.5.8：Cordis 事件名是 goal/changed，payload = { agent, change }）
-{
-  const env = makeEnv()
-  env.emit('goal/changed', { agent: { id: 'root' }, change: { operation: 'block', ref: { id: 'g1' }, goal: { phase: 'blocked' } } })
-  ok(env.pull().events.some((e) => e.kind === 'goalblocked' && e.sessionId === 'root'), 'goal/changed operation=block → goalblocked')
+// goalblocked 不进 /events（仍由浏览器快照自检，避免双响），所以这里用宿主蜂鸣观察检测是否命中
+async function goalBeep(change) {
+  const env = await makeEnv()
+  await env.handlers.sysset({ hostBeep: true, eventModes: { goalblocked: 'beep' } })
+  env.spawns.length = 0
+  env.emit('goal/changed', { agent: { id: 'root' }, change })
+  await new Promise((r) => setTimeout(r, 20))
+  return env.spawns.some((sp) => Array.isArray(sp.argv) && String(sp.argv[0] || '').indexOf('wscript') >= 0)
 }
-// 7b. 只有 phase=blocked（operation 不是 block）也要响
-{
-  const env = makeEnv()
-  env.emit('goal/changed', { agent: { id: 'root' }, change: { operation: 'edit', goal: { phase: 'blocked' } } })
-  ok(env.pull().events.some((e) => e.kind === 'goalblocked'), 'goal/changed phase=blocked → goalblocked')
-}
-// 7c. 非受阻变更不响（回归：旧代码把 goal/change 当 Cordis 事件，监听器根本不挂）
-{
-  const env = makeEnv()
-  env.emit('goal/changed', { agent: { id: 'root' }, change: { operation: 'create', goal: { phase: 'active' } } })
-  ok(!env.pull().events.some((e) => e.kind === 'goalblocked'), 'goal/changed 非 block 不响')
-}
+ok(await goalBeep({ operation: 'block', ref: { id: 'g1' }, goal: { phase: 'blocked' } }), 'goal/changed operation=block → goalblocked 触发蜂鸣')
+ok(await goalBeep({ operation: 'edit', goal: { phase: 'blocked' } }), 'goal/changed phase=blocked → goalblocked 触发蜂鸣')
+ok(!(await goalBeep({ operation: 'create', goal: { phase: 'active' } })), 'goal/changed 非 block 不响')
 
 // 8. 后台任务失败（bash 响；subagent 跳过避免与打断音双响）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   for (const fn of env.jobDoneFns) fn({ id: 'bash-3', kind: 'bash', status: 'failed', ownerSession: 'root' }, { id: 'root' })
   ok(env.pull().events.some((e) => e.kind === 'jobfail'), 'bash failed → jobfail')
   const before = env.pull().events.filter((e) => e.kind === 'jobfail').length
@@ -363,7 +368,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 8b. 后台任务完成（bash 响；subagent 跳过避免与子任务音双响）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   for (const fn of env.jobDoneFns) fn({ id: 'bash-9', kind: 'bash', status: 'completed', ownerSession: 'root' }, { id: 'root' })
   ok(env.pull().events.some((e) => e.kind === 'jobdone'), 'bash completed → jobdone')
   const before = env.pull().events.filter((e) => e.kind === 'jobdone').length
@@ -373,7 +378,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 9. 节流（同种类同来源 3s 内只记一次）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: { toolName: 'x' } })
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: { toolName: 'y' } })
   ok(env.pull().events.filter((e) => e.kind === 'approval').length === 1, '3s 节流生效')
@@ -381,25 +386,25 @@ function sessionEventThreeArg(env, session, event) {
 
 // 10. 拉取过滤（after 序号；v0.3.8 固定监听所有会话，sessionId 参数忽略）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: {} })
-  const all = env.handlers.pull({ sessionId: null, after: 0 })
-  ok(env.handlers.pull({ sessionId: 'root', after: all.seq }).events.length === 0, 'after 序号过滤')
-  ok(env.handlers.pull({ sessionId: 'nope', after: 0 }).events.length === 1, 'v0.3.8 固定监听所有会话（sessionId 参数忽略）')
+  const all = env.pull({ sessionId: null, after: 0 })
+  ok(env.pull({ sessionId: 'root', after: all.seq }).events.length === 0, 'after 序号过滤')
+  ok(env.pull({ sessionId: 'nope', after: 0 }).events.length === 1, 'v0.3.8 固定监听所有会话（sessionId 参数忽略）')
 }
 
-// 11. sysbeep / setalways（宿主常驻蜂鸣；v0.3.9 走 wscript + 系统 wav，不再 spawn PowerShell）
+// 11. sysbeep / 常驻蜂鸣（宿主常驻蜂鸣；v0.3.9 走 wscript + 系统 wav，不再 spawn PowerShell）
 {
-  const env = makeEnv()
-  ok(env.handlers.sysbeep({ kind: 'complete' }).ok === true, 'sysbeep 已知种类')
-  ok(env.handlers.sysbeep({ kind: 'nope' }).ok === false, 'sysbeep 未知种类拒绝')
-  env.handlers.setalways({ enabled: true })
+  const env = await makeEnv()
+  ok((await env.handlers.sysbeep({ kind: 'complete' })).ok === true, 'sysbeep 已知种类')
+  ok((await env.handlers.sysbeep({ kind: 'nope' })).ok === false, 'sysbeep 未知种类拒绝')
+  await env.handlers.sysset({ hostBeep: true })
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: {} })
   await new Promise((r) => setTimeout(r, 30))
   ok(env.spawns.length >= 1, 'alwaysBeep 开启后记录事件触发系统蜂鸣')
   const found = env.spawns.some((sp) => {
     if (!sp || !Array.isArray(sp.argv) || !sp.argv[1]) return false
-    const vbs = env.fsFiles.get('t:' + sp.argv[1])
+    const vbs = env.fsFiles.get('n:' + sp.argv[1])
     return vbs !== undefined && vbs.indexOf('Windows User Account Control.wav') >= 0 && vbs.indexOf('WMPlayer.OCX') >= 0
   })
   ok(found, 'vbs 内容为 WMP 播放对应 wav（approval 默认 UAC）')
@@ -407,7 +412,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 12. v0.3.11 本地存储（fs）：宿主蜂鸣开关 + 音频库（共享）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   const g1 = await env.handlers.sysget({})
   ok(g1.ok === true && g1.hostBeep === null, 'sysget 无记录返回 null')
   const s1 = await env.handlers.sysset({ hostBeep: true })
@@ -419,72 +424,11 @@ function sessionEventThreeArg(env, session, event) {
   ok(env.spawns.length >= 1, 'hostBeep=true 后记录事件触发系统蜂鸣')
   const s2 = await env.handlers.sysset({ hostBeep: 'nope' })
   ok(s2.ok === false, 'sysset 非法值拒绝')
-  const a1 = await env.handlers.saveaudio({ base64: 'QUJD', name: 'my.mp3' })
-  ok(a1.ok === true && typeof a1.id === 'string' && a1.id.length > 0, 'saveaudio 写入音频库并返回 id')
-  const all = await env.handlers.loadall({})
-  ok(all.ok === true && Array.isArray(all.list) && all.list.length === 1 && all.list[0].id === a1.id && all.list[0].name === 'my.mp3', 'loadall 列出音频库')
-  const l1 = await env.handlers.loadaudio({ id: a1.id })
-  ok(l1.ok === true && l1.base64 === 'QUJD' && l1.name === 'my.mp3', 'loadaudio 按 id 读回音频')
-  const l2 = await env.handlers.loadaudio({ id: 'nope' })
-  ok(l2.ok === false, 'loadaudio 无记录返回 false')
-  const a2 = await env.handlers.saveaudio({ name: 'x' })
-  ok(a2.ok === false, 'saveaudio 缺 base64 拒绝')
-}
-
-// 13. v0.3.12：workspace-write 被拒时自动带 danger-full-access 重试；正常路径不传 policy
-{
-  const env = makeEnv()
-  const real = env.fsMock.writeText
-  let calls = 0
-  env.fsMock.writeText = async (t, c, e, s, policy) => {
-    calls++
-    if (calls === 1) throw new Error('FS_SANDBOX_DENIED')
-    return real(t, c, e, s, policy)
-  }
-  const s = await env.handlers.sysset({ hostBeep: true })
-  ok(s.ok === true && calls === 2, '被沙箱拒绝后自动重试成功')
-  let policySeen = 'unset'
-  env.fsMock.writeText = async (t, c, e, s, policy) => { policySeen = policy; return real(t, c, e, s, policy) }
-  await env.handlers.sysset({ hostBeep: false })
-  ok(policySeen === undefined, '正常路径不传 danger-full-access（先走沙箱）')
-}
-
-// 14. v0.3.13：workspaceRoot 落在系统目录时，存储根跟随 DSH 数据目录（%USERPROFILE%\.dsh\plugins\dsh-chime-alerts）
-{
-  const env = makeEnv({ workspaceRoot: 'C:\\Windows\\System32' })
-  const s = await env.handlers.sysset({ hostBeep: true })
-  ok(s.ok === true, '系统目录下 sysset 仍成功')
-  const key = 't:C:\\Users\\ns\\.dsh\\plugins\\dsh-chime-alerts/./dsh-chime-alerts-settings.json'
-  ok(env.fsFiles.get(key) !== undefined, '存储根 = %USERPROFILE%\\.dsh\\plugins\\dsh-chime-alerts')
-  const cmdSpawn = env.spawns.find((sp) => sp.argv && sp.argv[0] && sp.argv[0].indexOf('cmd.exe') >= 0)
-  ok(cmdSpawn !== undefined && cmdSpawn.argv[3] === 'echo %USERPROFILE%', '解析用户目录走 cmd /c echo %USERPROFILE%')
-  const g = await env.handlers.sysget({})
-  ok(g.ok === true && g.hostBeep === true && typeof g.dir === 'string' && g.dir.indexOf('.dsh') >= 0, 'sysget 返回 DSH 目录路径')
-}
-
-// 15. v0.3.13：系统目录里的旧设置/音频迁移到新位置
-{
-  const env = makeEnv({ workspaceRoot: 'C:\\Windows\\System32' })
-  const legacyKey = 't:C:\\Windows\\System32/./dsh-chime-alerts-settings.json'
-  env.fsFiles.set(legacyKey, JSON.stringify({ hostBeep: true }))
-  env.fsMock.listDir = async () => [{ name: 'dsh-chime-alerts-settings.json' }]
-  const g = await env.handlers.sysget({})
-  ok(g.hostBeep === true, '旧设置在系统目录时迁移后仍生效')
-  const migrated = env.fsFiles.get('t:C:\\Users\\ns\\.dsh\\plugins\\dsh-chime-alerts/./dsh-chime-alerts-settings.json')
-  ok(migrated !== undefined && migrated.indexOf('hostBeep') >= 0, '旧设置文件复制到新位置')
-}
-
-// 16. v0.3.13：workspaceRoot 为普通工作区时不查用户目录（保持原路径）
-{
-  const env = makeEnv({ workspaceRoot: 'C:/ws' })
-  await env.handlers.sysset({ hostBeep: true })
-  ok(env.fsFiles.get('t:C:/ws/./dsh-chime-alerts-settings.json') !== undefined, '普通工作区仍用 workspaceRoot')
-  ok(env.spawns.every((sp) => !sp.argv || !sp.argv[0] || sp.argv[0].indexOf('cmd.exe') < 0), '普通工作区不 spawn cmd')
 }
 
 // 17. v0.3.20：宿主音每事件可配置（hostSounds 存盘、beep 用自定义 wav）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   const s = await env.handlers.sysset({ hostSounds: { complete: 'Windows Error.wav' } })
   ok(s.ok === true, 'sysset 保存自定义宿主音')
   const g = await env.handlers.sysget({})
@@ -495,7 +439,7 @@ function sessionEventThreeArg(env, session, event) {
   await new Promise((r) => setTimeout(r, 30))
   const sp = env.spawns[env.spawns.length - 1]
   ok(sp !== undefined, '自定义宿主音后事件仍触发蜂鸣')
-  const vbs = env.fsFiles.get('t:' + (sp.argv[1] || ''))
+  const vbs = env.fsFiles.get('n:' + (sp.argv[1] || ''))
   ok(vbs !== undefined && vbs.indexOf('Windows Error.wav') >= 0, '宿主蜂鸣使用自定义 wav')
   const b = await env.handlers.sysbeep({ kind: 'nope' })
   ok(b.ok === false, 'sysbeep 未知种类拒绝')
@@ -505,11 +449,11 @@ function sessionEventThreeArg(env, session, event) {
 
 // 18. v0.4.0：Linux 宿主蜂鸣（freedesktop 主题音，canberra-gtk-play 优先，paplay 回退）
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' } })
+  const env = await makeEnv({ platform: 'linux'})
   const g = await env.handlers.sysget({})
   ok(g.platform === 'linux', 'sysget 返回平台 linux')
-  ok(env.handlers.sysbeep({ kind: 'complete' }).ok === true, 'linux sysbeep 已知种类')
-  ok(env.handlers.sysbeep({ kind: 'nope' }).ok === false, 'linux sysbeep 未知种类拒绝')
+  ok((await env.handlers.sysbeep({ kind: 'complete' })).ok === true, 'linux sysbeep 已知种类')
+  ok((await env.handlers.sysbeep({ kind: 'nope' })).ok === false, 'linux sysbeep 未知种类拒绝')
   await new Promise((r) => setTimeout(r, 30))
   const sp = env.spawns[env.spawns.length - 1]
   ok(sp !== undefined && sp.argv[0] === 'canberra-gtk-play' && sp.argv[1] === '--id=complete', 'linux 默认音走 canberra-gtk-play --id=complete')
@@ -517,8 +461,8 @@ function sessionEventThreeArg(env, session, event) {
 
 // 18b. linux 无 canberra 时回退 paplay 播 freedesktop oga
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' }, canberraProbe: false })
-  env.handlers.sysbeep({ kind: 'jobfail' })
+  const env = await makeEnv({ platform: 'linux', canberraProbe: false })
+  await env.handlers.sysbeep({ kind: 'jobfail' })
   await new Promise((r) => setTimeout(r, 30))
   const sp = env.spawns[env.spawns.length - 1]
   ok(sp !== undefined && sp.argv[0] === 'paplay' && sp.argv[1] === '/usr/share/sounds/freedesktop/stereo/dialog-error.oga', 'linux 无 canberra 回退 paplay 播主题音')
@@ -526,7 +470,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 18c. linux 事件触发 + 自定义宿主音
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' } })
+  const env = await makeEnv({ platform: 'linux'})
   await env.handlers.sysset({ hostSounds: { complete: 'bell' } })
   await env.handlers.sysset({ hostBeep: true })
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: {} })
@@ -535,20 +479,10 @@ function sessionEventThreeArg(env, session, event) {
   ok(sp !== undefined && sp.argv[0] === 'canberra-gtk-play' && sp.argv[1] === '--id=dialog-warning', 'linux 事件触发用默认 dialog-warning')
 }
 
-// 18d. linux 存储 fallback：workspaceRoot 在系统目录 → $HOME/.dsh/plugins/dsh-chime-alerts
-{
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' }, workspaceRoot: '/usr/share/x' })
-  const s = await env.handlers.sysset({ hostBeep: true })
-  ok(s.ok === true, 'linux 系统目录下 sysset 仍成功')
-  ok(env.fsFiles.get('t:/home/user/.dsh/plugins/dsh-chime-alerts/./dsh-chime-alerts-settings.json') !== undefined, 'linux 存储根 = $HOME/.dsh/plugins/dsh-chime-alerts')
-  const shHome = env.spawns.find((sp2) => sp2.argv && sp2.argv[0] === 'sh' && (sp2.argv[2] || '').indexOf('printf') >= 0)
-  ok(shHome !== undefined, 'linux 解析用户目录走 sh printf $HOME')
-}
-
 // 18e. darwin 宿主蜂鸣（afplay 系统音）
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'darwin' } })
-  env.handlers.sysbeep({ kind: 'complete' })
+  const env = await makeEnv({ platform: 'darwin'})
+  await env.handlers.sysbeep({ kind: 'complete' })
   await new Promise((r) => setTimeout(r, 30))
   const sp = env.spawns[env.spawns.length - 1]
   ok(sp !== undefined && sp.argv[0] === 'afplay' && sp.argv[1] === '/System/Library/Sounds/Glass.aiff', 'darwin 走 afplay 系统音')
@@ -556,30 +490,30 @@ function sessionEventThreeArg(env, session, event) {
 
 // 19. v0.4.1：宿主响铃能力检测（sysget 返回 capBeep）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   const g = await env.handlers.sysget({})
   ok(g.capBeep === true, 'win32 支持响铃（wscript 在 PATH）capBeep=true')
   ok(env.spawns.some((sp) => sp.argv && sp.argv[3] === 'where wscript'), 'win32 检测走 cmd where wscript')
 }
 {
-  const env = makeEnv({ noSubprocess: true })
+  const env = await makeEnv({ noSubprocess: true })
   const g = await env.handlers.sysget({})
   ok(g.capBeep === false, '无 subprocess 服务 capBeep=false')
 }
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' }, canberraProbe: false, paplayProbe: false })
+  const env = await makeEnv({ platform: 'linux', canberraProbe: false, paplayProbe: false })
   const g = await env.handlers.sysget({})
   ok(g.capBeep === false, 'linux 无播放器 capBeep=false')
 }
 {
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'darwin' } })
+  const env = await makeEnv({ platform: 'darwin'})
   const g = await env.handlers.sysget({})
   ok(g.capBeep === true, 'darwin afplay 在 PATH capBeep=true')
 }
 
 // 20. v0.4.2：每事件独立静音宿主音（hostMuted 存盘、record 时跳过静音事件）
 {
-  const env = makeEnv()
+  const env = await makeEnv()
   const s = await env.handlers.sysset({ hostMuted: { complete: true } })
   ok(s.ok === true, 'sysset 保存 hostMuted')
   const g = await env.handlers.sysget({})
@@ -600,20 +534,19 @@ function sessionEventThreeArg(env, session, event) {
   ok(env.spawns.length > before, '取消静音后宿主音恢复')
 }
 
-// 21. v0.5.3：静态宿主半——无 harness 时启动自动读盘 + webServer HTTP 端点（nodeIo 直通车）
+// 21. v0.5.3：静态宿主半——启动自动读盘 + webServer HTTP 端点（nodeIo 直通车）
 {
   // 预设磁盘设置 hostBeep=true（模拟用户上次保存；nodeIo 键以 n: 前缀 + 绝对路径）
   const preseed = [
     { key: 'n:C:/Users/ns/.dsh/plugins/dsh-chime-alerts/dsh-chime-alerts-settings.json', value: JSON.stringify({ hostBeep: true, hostSounds: { complete: 'Windows Notify System Generic.wav' }, hostMuted: { jobfail: true } }) },
   ]
   const routes = []
-  const env = makeEnv({
-    noHarness: true,
+  const env = await makeEnv({
     preseed,
     webServerRegister: (route) => { routes.push(route); return () => {} },
   })
   await new Promise((r) => setTimeout(r, 30))
-  ok(routes.length === 5, '无 harness 时注册 sysget/sysset/sysbeep/sysnotify/events HTTP 端点')
+  ok(routes.length === 5, '注册 sysget/sysset/sysbeep/sysnotify/events HTTP 端点')
   const sysgetRoute = routes.find((rt) => rt.path === '/dsh-chime-alerts/sysget')
   const syssetRoute = routes.find((rt) => rt.path === '/dsh-chime-alerts/sysset')
   const sysbeepRoute = routes.find((rt) => rt.path === '/dsh-chime-alerts/sysbeep')
@@ -766,7 +699,7 @@ function sessionEventThreeArg(env, session, event) {
   const preseed = [
     { key: 'n:C:/Users/ns/.dsh/plugins/dsh-chime-alerts/dsh-chime-alerts-settings.json', value: JSON.stringify({ hostBeep: true }) },
   ]
-  const env = makeEnv({ noHarness: true, preseed, webServerRegister: () => () => {} })
+  const env = await makeEnv({ preseed, webServerRegister: () => () => {} })
   await new Promise((r) => setTimeout(r, 30))
   sessionEvent(env, { id: 'root' }, { type: 'approval/asked', data: {} })
   await new Promise((r) => setTimeout(r, 30))
@@ -778,7 +711,7 @@ function sessionEventThreeArg(env, session, event) {
 
 // 21c. v0.5.4：jobs 服务晚于本条目挂载时经 internal/service 延迟挂接
 {
-  const env = makeEnv({ deferredJobs: true })
+  const env = await makeEnv({ deferredJobs: true })
   ok(env.jobDoneFns.length === 0, 'jobs 未就绪时暂不挂接')
   env.emitService('jobs')
   ok(env.jobDoneFns.length === 1, 'jobs 服务出现后延迟挂接 onJobDone')
@@ -791,8 +724,7 @@ function sessionEventThreeArg(env, session, event) {
 // 宿主半的 jobs.onJobDone 一直检测正常，此前只是被挡在 CLIENT_PULL_KINDS 之外。
 {
   const routes2 = []
-  const env = makeEnv({
-    noHarness: true,
+  const env = await makeEnv({
     deferredJobs: true,
     webServerRegister: (route) => { routes2.push(route); return () => {} },
   })
@@ -825,8 +757,7 @@ function sessionEventThreeArg(env, session, event) {
 // jobdone/jobfail 的宿主蜂鸣静默失效——不报错、不响，最难排查的一种坏法。
 {
   const routes3 = []
-  const env = makeEnv({
-    noHarness: true,
+  const env = await makeEnv({
     jobsShape: 'subscribe',
     deferredJobs: true,
     webServerRegister: (route) => { routes3.push(route); return () => {} },
@@ -859,8 +790,7 @@ function sessionEventThreeArg(env, session, event) {
 // 可用的行为判据是 `removed`——前台调用结算后立刻 remove，后台作业留在列表里。
 {
   const routes4 = []
-  const env = makeEnv({
-    noHarness: true,
+  const env = await makeEnv({
     jobsShape: 'events',
     deferredJobs: true,
     immediateTimers: false,
@@ -907,7 +837,7 @@ async function burstComplete(env) {
 }
 {
   // 关：不发声、不弹窗
-  const env = makeEnv()
+  const env = await makeEnv()
   await env.handlers.sysset({ hostBeep: true })
   const s = await env.handlers.sysset({ eventModes: { complete: 'off' } })
   ok(s.ok === true, 'sysset 接受 eventModes')
@@ -921,7 +851,7 @@ async function burstComplete(env) {
 }
 {
   // 通知：走 PowerShell + WinRT toast，重要等级带 urgent 场景
-  const env = makeEnv()
+  const env = await makeEnv()
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'notify' }, notifyLevels: { complete: 'important' } })
   const g = await env.handlers.sysget({})
@@ -939,7 +869,7 @@ async function burstComplete(env) {
 }
 {
   // 响铃：老路径（wscript + 临时 vbs）
-  const env = makeEnv()
+  const env = await makeEnv()
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'beep' } })
   await burstComplete(env)
@@ -948,7 +878,7 @@ async function burstComplete(env) {
 }
 {
   // 静默等级不带 audio 元素
-  const env = makeEnv()
+  const env = await makeEnv()
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'notify' }, notifyLevels: { complete: 'silent' } })
   await burstComplete(env)
@@ -958,7 +888,7 @@ async function burstComplete(env) {
 {
   // Windows toast 的两个实机修正：脚本必须带 BOM（否则 PowerShell 按 GBK 解析，中文标题
   // 变「浠诲姟瀹屾垚」）；AUMID 优先借 DSH 自己，用 Setting 判注册与否，正文不重复应用名
-  const env = makeEnv()
+  const env = await makeEnv()
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'notify' } })
   await burstComplete(env)
@@ -972,7 +902,7 @@ async function burstComplete(env) {
 }
 {
   // Linux：notify-send（libnotify），等级映射 low / normal / critical
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' } })
+  const env = await makeEnv({ platform: 'linux'})
   const g = await env.handlers.sysget({})
   ok(g.capNotify === true, 'linux：PATH 里有 notify-send 时 capNotify=true')
   await env.handlers.sysset({ hostBeep: true })
@@ -987,7 +917,7 @@ async function burstComplete(env) {
 }
 {
   // Linux 静默等级 → low
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' } })
+  const env = await makeEnv({ platform: 'linux'})
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'notify' }, notifyLevels: { complete: 'silent' } })
   const before = env.spawns.length
@@ -997,7 +927,7 @@ async function burstComplete(env) {
 }
 {
   // Linux 没有 notify-send：能力门关掉，不 spawn
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'linux' }, notifySendProbe: false })
+  const env = await makeEnv({ platform: 'linux', notifySendProbe: false })
   const g = await env.handlers.sysget({})
   ok(g.capNotify === false, 'linux：无 notify-send 时 capNotify=false（测试按钮置灰）')
   await env.handlers.sysset({ hostBeep: true })
@@ -1008,7 +938,7 @@ async function burstComplete(env) {
 }
 {
   // macOS：osascript display notification，非静默带提示音
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'darwin' } })
+  const env = await makeEnv({ platform: 'darwin'})
   const g = await env.handlers.sysget({})
   ok(g.capNotify === true, 'darwin：有 osascript 时 capNotify=true')
   await env.handlers.sysset({ hostBeep: true })
@@ -1024,7 +954,7 @@ async function burstComplete(env) {
 }
 {
   // macOS 静默等级 → 不带 sound
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'darwin' } })
+  const env = await makeEnv({ platform: 'darwin'})
   await env.handlers.sysset({ hostBeep: true })
   await env.handlers.sysset({ eventModes: { complete: 'notify' }, notifyLevels: { complete: 'silent' } })
   const before = env.spawns.length
@@ -1034,14 +964,14 @@ async function burstComplete(env) {
 }
 {
   // macOS 没有 osascript：能力门关掉
-  const env = makeEnv({ harnessExtra: { chimePlatformOverride: 'darwin' }, osascriptProbe: false })
+  const env = await makeEnv({ platform: 'darwin', osascriptProbe: false })
   const g = await env.handlers.sysget({})
   ok(g.capNotify === false, 'darwin：无 osascript 时 capNotify=false')
 }
 
 {
   // 测试按钮端点
-  const env = makeEnv()
+  const env = await makeEnv()
   const okRes = await env.handlers.sysnotify({ kind: 'complete' })
   ok(okRes.ok === true, 'sysnotify 发测试通知')
   const badRes = await env.handlers.sysnotify({ kind: 'nope' })
@@ -1051,8 +981,7 @@ async function burstComplete(env) {
 // ---- v0.6.1 安全修复：路由准入 / 限流 / 请求体上限 / 宿主音白名单 / Linux 回退 ----
 async function bootRoutes(opts) {
   const routes = []
-  const env = makeEnv(Object.assign({}, opts, {
-    noHarness: true,
+  const env = await makeEnv(Object.assign({}, opts, {
     webServerRegister: (route) => { routes.push(route); return () => {} },
   }))
   await new Promise((r) => setTimeout(r, 30))
@@ -1178,8 +1107,8 @@ function postReq(payload) {
 }
 {
   // ⑦ Linux：question 的 freedesktop 文件名不存在时按别名回退
-  const env = makeEnv({
-    harnessExtra: { chimePlatformOverride: 'linux' },
+  const env = await makeEnv({
+    platform: 'linux',
     canberraProbe: false,
     paplayProbe: true,
     paplayFailIds: ['dialog-question'],
@@ -1193,7 +1122,7 @@ function postReq(payload) {
 }
 {
   // ⑧ 负能力缓存会重探（子服务晚挂载时不再永久灰掉）
-  const env = makeEnv({ noSubprocess: true })
+  const env = await makeEnv({ noSubprocess: true })
   const g1 = await env.handlers.sysget({})
   ok(g1.capBeep === false, '无 subprocess → capBeep=false')
 }

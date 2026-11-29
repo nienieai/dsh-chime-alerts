@@ -1,5 +1,16 @@
 # 更新日志
 
+## v0.6.3
+
+**只保留一条安装路径，并把端点的准入判定收紧**——顺带补上第三方许可声明。审计（0.6.1）的两条发现：MEDIUM 在本版修掉，LOW 随动态安装一起消失。
+
+- **安全 · 兜底准入改成白名单（修审计 MEDIUM）**：没有 `connection` 服务时，旧判定是「`Origin` 与 `Host` 相等就放行」，可被 DNS rebinding 绕过——攻击页在 `evil.example`，把该域解析到 `127.0.0.1` 后请求 `http://evil.example:端口/…`，浏览器发来的 `Host` 与 `Origin` 都是 `evil.example`；同时缺 `Origin` 的写请求也会直接放行。现在：`Host` 必须是 loopback 字面量（`127.0.0.1` / `localhost` / `[::1]`）或服务自身 origin；写操作必须带 `Origin` 且与本机同源；`Origin` 出现时必须与 `Host` 一致；`Sec-Fetch-Site` 只接受 `same-origin` / `none`。宿主测试新增 6 条（rebinding 的 Host+Origin 同域变体、缺 Origin 的 POST、Host/Origin 不同名、`cross-site` 元数据、同源放行）。
+- **移除动态安装**：删除 `lib/client.js`、`dynamic/host.body.js`、`.chunks/`、`tools/build-body.mjs`、`tools/chunk-src.mjs`、`tools/test-client.mjs`；`lib/host.js` 去掉 `harness` 参数、全部桥 handler（`sysget`/`sysset`/`sysbeep`/`sysnotify`/`saveaudio`/`loadall`/`loadaudio`/`pull`/`setalways`）与宿主磁盘音频库，入口简化为 `createHostPlugin(ctx, nodeIo)`。安装只剩 Plugin Manager / npm 一条路（沿用 0.6.2 已对齐的文档）。
+- **审计 LOW 随之消失**：那条「音频库上传无总量配额、可重复填满配置盘」长在 `saveaudio`（动态桥 handler）上；删掉动态安装后该端点不存在。静态端点仍只有 `sysget`/`sysset`/`sysbeep`/`sysnotify`/`events`，请求体 64KB 上限与试听限流不变。
+- **第三方许可（新）**：新增 `THIRD_PARTY.md`——铃铛路径来自 **Feather Icons**（MIT，附许可证全文），其余图标为本仓库自绘（下拉 chevron / 勾改为自己画的几何，不再沿用 DSH 设置页图标形状）；同时列出只在运行时调用、不随包分发的系统组件（Windows `wscript`/WMP/PowerShell+WinRT、macOS `osascript`/`afplay`、Linux `notify-send`/`canberra-gtk-play`/`paplay`）。README / README.en 文档表、`package.json.files` 与 `SECURITY.md` 的发布物清单同步。
+- **工程**：版本 `0.6.2 → 0.6.3`；`npm test` 变成 **310 项**（宿主 173 + 客户端 137，动态客户端 146 项随功能删除）；`npm run check` 不再校验生成物；`tools/syntax-check.mjs` 与 `tools/test-i18n.mjs` 只读 `lib/client.web.js`；`CONTRIBUTING.md` 的代码结构表、开发循环与冒烟清单，`docs/TECHNICAL.md` 的架构 / 测试 / 发版，`docs/REGISTRIES.md` 的断言数一并更新。
+- **设置页文案梳理（不改行为）**：通道 chip「宿主蜂鸣 → **宿主提醒**」——这个开关同时管「响铃」和「通知」，旧名与行为不符；分组标题改为「任务完成 / 失败与打断 / 需要你处理」，组内按钮「本组全开 / 本组全关 → 全开 / 全关」；卡片徽标「静音 → 已关闭」（工作区静音那处仍是「静音」）；十条事件说明去掉括号补充（如「后台作业（如 shell 后台任务）执行完成」→「后台作业跑完」），「其他打断」改「运行被打断」与宿主通知标题一致；总开关关掉时副标题改为「总开关已关闭，不会提醒」（旧写法把「（总开关已关）」缀在「N / 10 个事件会提醒」后面，读起来像仍在提醒）；诊断区首行修掉「静态版 静态版 v0.6.3」的重复（标题改「版本」、值只留版本号）；宿主提醒弹窗三段并成两段。字典新增 6 个英文键的六语种译文、移除 7 个不再使用的旧键；客户端断言改为按 `data-chip` 定位宿主提醒 chip。
+
 ## v0.6.2
 
 **设置页换皮，结构与行为不动**：分组、行序、开关语义、文案、i18n 全部保持原样，只把外观与三处下拉换成 DSH 设置页那一套（跟 `dsh-tts-studio` 的 0.6.x 设置页同一份规格）。宿主代码一行没改，宿主侧 187 项测试不受影响。
