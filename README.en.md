@@ -177,15 +177,14 @@ Yes — turn off the browser beep chip and set events to notify.
 | [docs/TODO.md](docs/TODO.md) | Open work and trade-offs |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, branch model, commit rules |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | Third-party icons and runtime system components |
 | [SECURITY.md](SECURITY.md) | Security model and reporting |
 
 ## Development
 
 ```sh
-npm test       # host 187 + dynamic client 146 + static client 137 = 470 assertions (plain Node)
-npm run check  # syntax check, version consistency, generated-file consistency
-npm run body   # rebuild dynamic/host.body.js after editing lib/host.js
-npm run chunks # rebuild .chunks/*.txt (paste frames for the dynamic install)
+npm test       # host 173 + client 137 = 310 assertions (plain Node)
+npm run check  # syntax check, version consistency, i18n coverage
 ```
 
 ## Contributing

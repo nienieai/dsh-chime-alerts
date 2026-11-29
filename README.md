@@ -178,15 +178,14 @@ dsh plugin --profile desktop add dsh-chime-alerts
 | [docs/TODO.md](docs/TODO.md) | 待办与已知取舍 |
 | [CHANGELOG.md](CHANGELOG.md) | 每个版本改了什么 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 开发循环、分支模型、提交与发版约定 |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | 第三方图标与运行时系统组件 |
 | [SECURITY.md](SECURITY.md) | 安全边界与漏洞报告 |
 
 ## 开发
 
 ```sh
-npm test       # 宿主 187 + 动态客户端 146 + 静态客户端 137 = 470 项断言（Node 即可）
-npm run check  # 语法检查 + 版本一致性 + 生成物一致性（dynamic/host.body.js、.chunks）
-npm run body   # 改完 lib/host.js 后重建 dynamic/host.body.js
-npm run chunks # 重建 .chunks/*.txt（动态安装粘贴用的分帧文本）
+npm test       # 宿主 173 + 客户端 137 = 310 项断言（Node 即可）
+npm run check  # 语法检查 + 版本一致性 + i18n 覆盖
 ```
 
 ## 参与

@@ -6,17 +6,15 @@
 
 | 文件 | 说什么 |
 |---|---|
-| `lib/index.js` | 静态安装入口（ESM），把宿主半挂到 Cordis |
+| `lib/index.js` | 宿主入口（ESM），把 `host.js` 的工厂挂到 Cordis，并注入 `node:fs` 直通车 |
 | `lib/host.js` | 宿主半源码：事件检测、本地端点、系统音 / 系统通知、设置落盘 |
-| `dynamic/host.body.js` | 由 `lib/host.js` 生成的可粘贴函数体（**勿手改**，`npm run body` 重建） |
-| `lib/client.js` | 动态版客户端：整个 apply 函数体，经 `cordis_define` 的 `code.client` 粘贴 |
-| `lib/client.web.js` | 静态版客户端：`ModuleLoader` 懒加载工厂，与动态版同一套页面与逻辑 |
+| `lib/client.web.js` | 客户端：`ModuleLoader` 懒加载工厂，设置页、合成提示音、侧栏标记 |
 | `tools/` | 测试、语法与一致性检查、生成物脚本、假 DOM / 假 React |
 | `locale/` | 插件列表里的标题与简介（8 种语言） |
 | `icon.svg` | 插件管理器卡片与详情页的图标（36×36、透明底、不自绘 tile） |
 | `docs/` | 文档（实现细节见 [TECHNICAL.md](docs/TECHNICAL.md)） |
 
-没有打包步骤：源码即产物。`dynamic/host.body.js` 与 `.chunks/*.txt` 是生成物，`npm run check` 会校验它们与源码同步，改完记得重建（见下）。
+没有打包步骤：源码即产物。
 
 ## 开发循环
 
@@ -27,17 +25,15 @@ git checkout dev
 git pull
 git checkout -b fix/my-change
 
-npm run check                     # 语法 + 版本 + 生成物 + i18n 覆盖
-node tools/test-client.mjs        # 改了 lib/client.js
-node tools/test-client-web.mjs    # 改了 lib/client.web.js
+npm run check                     # 语法 + 版本 + i18n 覆盖
 node tools/test-host.mjs          # 改了 lib/host.js
+node tools/test-client-web.mjs    # 改了 lib/client.web.js
 
 dsh plugin --profile desktop add link:$(pwd)
 ```
 
-- 改 `lib/client.js` / `lib/client.web.js`：**重启 DSH Host**（客户端包在 Host 启动时装载，只刷新页面不够）；
-- 改 `lib/host.js`：先 `npm run body` 重建 `dynamic/host.body.js`，再重启 DSH Host；
-- 改了上面任何源码，`npm run chunks` 重建 `.chunks/`（动态安装要粘贴的两段文本），否则 `npm run check` 会报 STALE。
+- 改 `lib/client.web.js`：**重启 DSH Host**（客户端包在 Host 启动时装载，只刷新页面不够）；
+- 改 `lib/host.js` / `lib/index.js`：重启 DSH Host。
 
 手工冒烟清单（每次改动至少过一遍相关的）：
 
@@ -46,7 +42,7 @@ dsh plugin --profile desktop add link:$(pwd)
 3. 网页音试听出声；宿主开着时，宿主音试听与「测试通知」有声 / 有 toast；
 4. 改一个音量或音色，刷新页面后仍在；
 5. 工作区静音后标题旁出现琥珀斜杠铃铛，取消后消失；
-6. 诊断行：界面语言、动态 / 静态版本号、工作区行数 / 匹配 / 显示计数正常；
+6. 诊断行：界面语言、版本号、工作区行数 / 匹配 / 显示计数正常；
 7. 插件页里本插件显示琥珀铃铛（改过 `icon.svg` 时）。
 
 ## 分支与提交
@@ -81,4 +77,4 @@ dsh plugin --profile desktop add link:$(pwd)
 
 ## 许可证
 
-提交代码即表示同意以 [MIT](LICENSE) 许可发布。引用第三方代码时，请在文档里补上来源与许可证。
+提交代码即表示同意以 [MIT](LICENSE) 许可发布。引用第三方代码或图标时，请在 [THIRD_PARTY.md](THIRD_PARTY.md) 里补上来源与许可证。

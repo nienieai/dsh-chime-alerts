@@ -10,7 +10,7 @@
 |---|---|
 | 页面关着也要能提醒 | 一半逻辑在**宿主进程**（`lib/host.js`），它自己发声 / 弹通知，不依赖页面 |
 | 网页里要零延迟 | 另一半在**浏览器**（`lib/client.web.js`），Web Audio 合成，不落盘、不联网 |
-| 两种安装方式共用一套代码 | 动态安装粘贴的是 `dynamic/host.body.js` + `lib/client.js`，两者与静态版同源（生成物由脚本校验） |
+| 只管一条安装路径 | v0.6.3 起只保留静态安装（Plugin Manager / npm）；动态安装的粘贴体与生成脚本已删除 |
 | 用户不被默认打扰 | 宿主提醒默认关；网页只开「需要你知道」的六类 |
 | 装到老版本 DSH 上要明确失败 | `engines.node >= 22.19`、`engines.dsh >= 0.2.0-rc.2`，由 DSH 自己校验 |
 
@@ -30,13 +30,12 @@ DSH 宿主进程                             浏览器（DSH web shell）
 
 | 文件 | 角色 |
 |---|---|
-| `lib/index.js` | 静态安装的宿主入口（`main`），import `host.js` 并调 `createHostPlugin` |
+| `lib/index.js` | 宿主入口（`main`），import `host.js` 并调 `createHostPlugin(ctx, nodeIo)` |
 | `lib/host.js` | 宿主半：事件订阅、发声、通知、端点、设置落盘（ESM） |
-| `lib/client.web.js` | 静态安装的浏览器半（`exports["./client"]`，由 `dsh-client-modules` 扫描加载） |
-| `lib/client.js` | 动态安装的浏览器半（函数体形态，粘贴用） |
-| `dynamic/host.body.js` | 动态安装的宿主半（由 `lib/host.js` 生成，`npm run body`） |
-| `.chunks/*.txt` | 上面两个文件按 1500 字符切帧的 JSON 文本，供 `cordis_define` 逐帧粘贴 |
+| `lib/client.web.js` | 浏览器半（`exports["./client"]`，由 `dsh-client-modules` 扫描加载） |
 | `cordis.patch.yml` | bundle 补丁层，只声明宿主半（`name: dsh-chime-alerts`） |
+| `locale/*.json` | 插件列表里的标题与简介（8 种语言） |
+| `icon.svg` | 插件管理器卡片与详情页的图标 |
 
 两半**不共享内存**，只通过 HTTP 端点 + 设置文件通信；因此页面刷新只重建浏览器半，宿主状态不受影响。
 
@@ -140,25 +139,25 @@ DSH 没有公开的「提醒事件」API，插件从三处拼出十类事件：
 ## 9. 测试与生成物
 
 ```sh
-npm test       # 470 项断言：tools/test-host.mjs 187 + test-client.mjs 146 + test-client-web.mjs 137
-               #  += tools/test-i18n.mjs（v0.6.2 起：i18n 覆盖与两份客户端字典一致性）
-npm run check  # 语法检查 + 版本一致性 + 生成物一致性 + i18n 覆盖
+npm test       # 310 项断言：tools/test-host.mjs 173 + test-client-web.mjs 137
+               #  += tools/test-i18n.mjs（i18n 覆盖）
+npm run check  # 语法检查 + 版本一致性 + i18n 覆盖
 ```
 
-- 测试用 `node:test` 直接跑，无需 DSH 进程：宿主测试用假 `ctx` 与假文件系统，客户端测试用 `tools/fake-dom.mjs` 造最小 DOM 与假 React。
+- 测试用 `node:test` 直接跑，无需 DSH 进程：宿主测试用假 `ctx`、假 `webServer` 与假文件系统（全部经 HTTP 端点驱动），客户端测试用 `tools/fake-dom.mjs` 造最小 DOM 与假 React。
 - **版本一致性**：设置页页脚那句「静态版 vX.Y.Z」是手写常量，`tools/syntax-check.mjs` 会把它与 `package.json.version` 比对，漏改直接 FAIL（0.6.1 发布前就漏过一次，页脚仍显示 v0.6.0）。
-- **生成物**：`dynamic/host.body.js` 由 `tools/build-body.mjs` 从 `lib/host.js` 生成，`.chunks/*.txt` 由 `tools/chunk-src.mjs` 生成；`npm run check` 用 `--verify` 校验两者与源码一致，防止「源码改了、粘贴物还是旧版」的静默漂移。
+- 没有生成物了（v0.6.3 删掉动态安装后，`dynamic/`、`.chunks/` 与两个生成脚本一并移除）。
 
 ## 10. 分支与发版流程
 
 分支结构与 `dsh-tts-studio` 一致：`main` 是发布分支，`dev` 是集成分支。**新改动一律先落到 `dev`，再随发版合进 `main`**；功能分支从 `dev` 拉、合回 `dev` 后删除。`main` 上只做发版那一下。
 
 1. 在 `dev`（或从 `dev` 拉出的 `feat/*` 分支）上开发，确认工作区干净、`npm test` 与 `npm run check` 通过；
-2. 改 `package.json` 的 `version`，同时改两处 `versionText()`（不改会被 `npm run check` 拦下）；
+2. 改 `package.json` 的 `version`，同时改 `lib/client.web.js` 的 `versionText()`（不改会被 `npm run check` 拦下）；
 3. 在 `CHANGELOG.md` 顶上加新版本段落；
 4. `dev` 上提交 → 切 `main` 合入 `dev`（发版合并提交写成 `release: vX.Y.Z — 摘要`），打 annotated tag：`git tag -a v0.6.2 -m "v0.6.2"`；
 5. `git push origin dev main --tags`；
-6. 在 `main` 上 `npm publish`（需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`、`.chunks/`）；
+6. 在 `main` 上 `npm publish`（需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`）；
 7. 核对发布结果：`npm view dsh-chime-alerts dist-tags` 的 `latest` 与 tag 一致（`npm view … version` 会把历史版本逐行列出来，不能用来判断）；
 8. 检查 GitHub 仓库 topics 里仍有 `dsh-plugin`（生态入口靠它）。
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-chime-alerts",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "DeepSeek Harness plugin: sound alerts for ten agent events — completion, subagent completion, background-job completion, approval, plugin approval, question, plan-review, goal-blocked, interruption, and background-job failure (browser Web Audio + system beep + Windows toast, per-event off/beep/notify mode with notification level, per-event sounds/volume, per-workspace mute with a read-only sidebar marker)",
   "license": "MIT",
   "author": {
@@ -31,9 +31,9 @@
   },
   "files": [
     "lib",
-    "dynamic",
     "locale",
     "icon.svg",
+    "THIRD_PARTY.md",
     "cordis.patch.yml",
     "docs",
     "!docs/screenshots",
@@ -47,10 +47,8 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify && node tools/test-host.mjs && node tools/test-client.mjs && node tools/test-client-web.mjs && node tools/test-i18n.mjs",
-    "check": "node --check lib/index.js && node --check lib/host.js && node --check lib/client.web.js && node tools/syntax-check.mjs && node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify && node tools/test-i18n.mjs",
-    "body": "node tools/build-body.mjs",
-    "chunks": "node tools/build-body.mjs && node tools/chunk-src.mjs"
+    "test": "node tools/test-host.mjs && node tools/test-client-web.mjs && node tools/test-i18n.mjs",
+    "check": "node --check lib/index.js && node --check lib/host.js && node --check lib/client.web.js && node tools/syntax-check.mjs && node tools/test-i18n.mjs"
   },
   "keywords": [
     "dsh",

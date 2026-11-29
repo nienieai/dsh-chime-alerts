@@ -1,10 +1,11 @@
-// i18n 覆盖检查：T(zh, en) 里用到的每个英文键都必须在 6 张字典里；两份客户端
-// 的字典必须逐键相同；没有空值。跑法：node tools/test-i18n.mjs（npm run check 会调）
+// i18n 覆盖检查：T(zh, en) 里用到的每个英文键都必须在 6 张字典里，且没有空值。
+// v0.6.3：动态客户端已移除，只剩 lib/client.web.js 一份字典。
+// 跑法：node tools/test-i18n.mjs（npm run check 会调）
 import { readFileSync } from 'node:fs'
 
 const ROOT = new URL('../', import.meta.url)
 const LANGS = ['ja', 'es', 'fr', 'de', 'ru', 'pt']
-const FILES = ['lib/client.js', 'lib/client.web.js']
+const FILES = ['lib/client.web.js']
 
 let failed = 0
 function ok(cond, label, extra) {
@@ -66,18 +67,6 @@ for (const file of FILES) {
       ok(empty.length === 0, file + ' · ' + lang + ' 无空值', String(empty.length))
     }
   }
-}
-
-// 两份客户端必须同源同表，否则动态版 / 静态版会念不同的词
-if (perFile.length === 2) {
-  const [a, b] = perFile
-  const same = LANGS.every((lang) => {
-    const left = a.tables[lang]
-    const right = b.tables[lang]
-    const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-    return [...keys].every((key) => left[key] === right[key])
-  })
-  ok(same, '两份客户端的字典逐键相同')
 }
 
 console.log(failed === 0 ? '\nall i18n tests passed' : '\n' + failed + ' i18n test(s) FAILED')
