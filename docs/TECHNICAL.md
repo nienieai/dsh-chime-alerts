@@ -157,7 +157,7 @@ npm run check  # 语法检查 + 版本一致性 + i18n 覆盖
 3. 在 `CHANGELOG.md` 顶上加新版本段落；
 4. `dev` 上提交 → 切 `main` 合入 `dev`（发版合并提交写成 `release: vX.Y.Z — 摘要`），打 annotated tag：`git tag -a v0.6.2 -m "v0.6.2"`；
 5. `git push origin dev main --tags`；
-6. 在 `main` 上 `npm publish`（需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`）；
+6. 推 tag 后由 `.github/workflows/publish.yml` 自动发布：`npm publish --provenance`，认证走 npm Trusted Publishing（OIDC）——仓库里不存 token，也不需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`。首次启用要在 npm 包设置的 Trusted Publisher 里加一条（Publisher=`GitHub Actions`、Organization/user=`nienieai`、Repository=`dsh-chime-alerts`、Workflow filename=`publish.yml`、Environment 留空、勾选 `Allow npm publish`）；这些字段建立后不能改，要改只能删掉重建。workflow 会先校验 tag 与 `package.json.version` 一致、跑 `npm run check` 与客户端断言（宿主 173 项依赖 Windows 的 `wscript`/`where`，Linux runner 上不跑），通过后发布并 `gh release create --generate-notes`；失败就抬个补丁版本重来（同版本不能发两次）；
 7. 核对发布结果：`npm view dsh-chime-alerts dist-tags` 的 `latest` 与 tag 一致（`npm view … version` 会把历史版本逐行列出来，不能用来判断）；
 8. 检查 GitHub 仓库 topics 里仍有 `dsh-plugin`（生态入口靠它）。
 
