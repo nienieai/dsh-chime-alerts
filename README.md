@@ -9,7 +9,7 @@
 [![version](https://img.shields.io/badge/version-0.6.1-blue)](CHANGELOG.md)
 [![npm](https://img.shields.io/npm/v/dsh-chime-alerts?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-chime-alerts)
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8a8a8a)](#跨平台)
-[![tests](https://img.shields.io/badge/tests-460%20assertions-2ea44f)](docs/TECHNICAL.md#9-测试与生成物)
+[![tests](https://img.shields.io/badge/tests-470%20assertions-2ea44f)](docs/TECHNICAL.md#9-测试与生成物)
 [![stars](https://img.shields.io/github/stars/nienieai/dsh-chime-alerts?style=social)](https://github.com/nienieai/dsh-chime-alerts)
 
 ![声音提醒设置页顶部：总开关、三个通道状态、防双响，下面是「主要通知」分组里的任务完成卡片（网页音、音量、宿主提醒三选一、通知等级）](docs/screenshots/hero-dark-zh.png)
@@ -165,12 +165,13 @@ dsh plugin --profile desktop add link:./dsh-chime-alerts
 | [docs/REGISTRIES.md](docs/REGISTRIES.md) | 各市场准入要求与上架状态 |
 | [docs/TODO.md](docs/TODO.md) | 待办与已知取舍 |
 | [CHANGELOG.md](CHANGELOG.md) | 每个版本改了什么 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 开发循环、分支模型、提交与发版约定 |
 | [SECURITY.md](SECURITY.md) | 安全边界与漏洞报告 |
 
 ## 开发
 
 ```sh
-npm test       # 宿主 187 + 动态客户端 140 + 静态客户端 133 = 460 项断言（Node 即可）
+npm test       # 宿主 187 + 动态客户端 146 + 静态客户端 137 = 470 项断言（Node 即可）
 npm run check  # 语法检查 + 版本一致性 + 生成物一致性（dynamic/host.body.js、.chunks）
 npm run body   # 改完 lib/host.js 后重建 dynamic/host.body.js
 npm run chunks # 重建 .chunks/*.txt（动态安装粘贴用的分帧文本）
@@ -178,7 +179,7 @@ npm run chunks # 重建 .chunks/*.txt（动态安装粘贴用的分帧文本）
 
 ## 参与
 
-欢迎提 Issue、提 PR。提交前请跑一遍 `npm run check`；改动用户可见行为时请同时更新 [CHANGELOG.md](CHANGELOG.md)。发版流程见 [docs/TECHNICAL.md](docs/TECHNICAL.md#10-发版流程)。
+欢迎提 Issue、提 PR。仓库约定：`main` 只放已发布版本，`dev` 是日常开发线；改动请从 `dev` 拉分支、按 PR 提给 `dev`（默认分支是 `main`，开 PR 时把 base 改成 `dev`）。提交前请跑一遍本地检查（见 [CONTRIBUTING.md](CONTRIBUTING.md)）。
 
 如果这个插件帮你省了时间，给个 ⭐ 就是最好的支持。
 

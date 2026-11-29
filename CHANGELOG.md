@@ -11,6 +11,7 @@
 - **设置导航图标改用官方槽（修）**：`syncNavIcon()` 原先按「文字恰好等于分区标签、且有直属 svg」定位，但 DSH 0.2.2 的导航行是 `button.navCell > span.navIcon(svg) + span.navLabel`，取到的 `svg.parentElement` 是文字为空的 `span.navIcon`，条件永不成立 → 导航项一直显示外壳默认齿轮。现在注册 `settings.section.icon` 槽（id 与分区同为 `chime-alerts`、`NavBellIcon` 画 16 单位描边铃铛、`currentColor` 随主题），旧 DOM 方案降级为老版本兜底，并在同步前先检查槽是否已渲染，避免两套图标叠加。
 - **插件图标（新）**：补包根 `icon.svg`（36×36、透明底、不自绘 tile、自包含渐变；琥珀铃铛 `#F2B65C → #DE8A2E`，呼应已静音标记的 warn 琥珀），`package.json` 导出 `"./icon"` 并列入 `files`；插件管理页的卡片与详情不再回退默认美术。
 - **分支结构**：仓库改为与 `dsh-tts-studio` 一致的 `main`（发布）+ `dev`（集成），新改动先合 `dev` 再随发版合进 `main`；流程写进 `docs/TECHNICAL.md` 第 10 节。
+- **贡献文档**：新增 `CONTRIBUTING.md`（代码结构、开发循环与冒烟清单、分支与提交、发版、文档规则）与 `.github/pull_request_template.md`（第一条自检就是「base 选的是 `dev`」）；README / README.en 的「参与」段改成与 `dsh-tts-studio` 同一措辞（`main` 只放发布版、从 `dev` 拉分支、base 改 `dev`），文档表补 `CONTRIBUTING.md` 链接，「开发」里的断言数同步为 470。
 - **工程**：`.chunks/client.txt` 由 `tools/chunk-src.mjs` 重生成；版本 `0.6.1 → 0.6.2`（两处 `versionText()` 与 `package.json` 同改，`npm run check` 会比对）；`docs/TECHNICAL.md` 新增「11. 设置页外观（v0.6.2）」「12. 界面语言（i18n）」「13. 图标（v0.6.2）」，原「约定」顺延为 14。
 - **测试**：`npm run check` + `node tools/syntax-check.mjs`、`node tools/test-client.mjs`（146 项）、`node tools/test-client-web.mjs`（137 项）全过；静态版截图 `docs/screenshots/settings-dark-zh.png` 仍是 0.6.1 的界面，等真机重拍。
 

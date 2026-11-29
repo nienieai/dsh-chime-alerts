@@ -9,7 +9,7 @@ English · [中文](README.md)
 [![version](https://img.shields.io/badge/version-0.6.1-blue)](CHANGELOG.md)
 [![npm](https://img.shields.io/npm/v/dsh-chime-alerts?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-chime-alerts)
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8a8a8a)](#platform-support)
-[![tests](https://img.shields.io/badge/tests-460%20assertions-2ea44f)](docs/TECHNICAL.md)
+[![tests](https://img.shields.io/badge/tests-470%20assertions-2ea44f)](docs/TECHNICAL.md)
 [![stars](https://img.shields.io/github/stars/nienieai/dsh-chime-alerts?style=social)](https://github.com/nienieai/dsh-chime-alerts)
 
 ![Top of the sound-alerts settings page: master switch, three channel chips, dedupe switch, and the "Task complete" card with browser sound, volume, host alert mode and notification level](docs/screenshots/hero-dark-zh.png)
@@ -164,12 +164,13 @@ Yes — turn off the browser beep chip and set events to notify.
 | [docs/REGISTRIES.md](docs/REGISTRIES.md) | Market requirements and listing status |
 | [docs/TODO.md](docs/TODO.md) | Open work and trade-offs |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, branch model, commit rules |
 | [SECURITY.md](SECURITY.md) | Security model and reporting |
 
 ## Development
 
 ```sh
-npm test       # host 187 + dynamic client 140 + static client 133 = 460 assertions (plain Node)
+npm test       # host 187 + dynamic client 146 + static client 137 = 470 assertions (plain Node)
 npm run check  # syntax check, version consistency, generated-file consistency
 npm run body   # rebuild dynamic/host.body.js after editing lib/host.js
 npm run chunks # rebuild .chunks/*.txt (paste frames for the dynamic install)
@@ -177,7 +178,7 @@ npm run chunks # rebuild .chunks/*.txt (paste frames for the dynamic install)
 
 ## Contributing
 
-Issues and PRs are welcome. Run `npm run check` before submitting, and update [CHANGELOG.md](CHANGELOG.md) for user-visible changes. Release steps live in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Issues and pull requests are welcome. `main` holds released versions only; `dev` is the working branch. Branch off `dev` and open the PR against `dev` (the base defaults to `main`). Run the local checks before sending a change — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If this plugin saves you time, a ⭐ is the best thanks.
 

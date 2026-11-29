@@ -159,10 +159,12 @@ npm run check  # 语法检查 + 版本一致性 + 生成物一致性 + i18n 覆�
 4. `dev` 上提交 → 切 `main` 合入 `dev`（发版合并提交写成 `release: vX.Y.Z — 摘要`），打 annotated tag：`git tag -a v0.6.2 -m "v0.6.2"`；
 5. `git push origin dev main --tags`；
 6. 在 `main` 上 `npm publish`（需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`、`.chunks/`）；
-7. 确认 `npm view dsh-chime-alerts version` 与 tag 一致；
+7. 核对发布结果：`npm view dsh-chime-alerts dist-tags` 的 `latest` 与 tag 一致（`npm view … version` 会把历史版本逐行列出来，不能用来判断）；
 8. 检查 GitHub 仓库 topics 里仍有 `dsh-plugin`（生态入口靠它）。
 
 npm 上同一版本不能发两次——要补发只能提升版本号（或 72 小时内 unpublish）。
+
+面向贡献者的人话版、开发循环与冒烟清单见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
 
 ## 11. 设置页外观（v0.6.2）
 

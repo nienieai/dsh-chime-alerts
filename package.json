@@ -38,6 +38,7 @@
     "docs",
     "!docs/screenshots",
     "README.en.md",
+    "CONTRIBUTING.md",
     "SECURITY.md",
     "CHANGELOG.md"
   ],
