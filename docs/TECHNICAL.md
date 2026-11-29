@@ -140,7 +140,7 @@ DSH 没有公开的「提醒事件」API，插件从三处拼出十类事件：
 ## 9. 测试与生成物
 
 ```sh
-npm test       # 460 项断言：tools/test-host.mjs 187 + test-client.mjs 140 + test-client-web.mjs 133
+npm test       # 470 项断言：tools/test-host.mjs 187 + test-client.mjs 146 + test-client-web.mjs 137
                #  += tools/test-i18n.mjs（v0.6.2 起：i18n 覆盖与两份客户端字典一致性）
 npm run check  # 语法检查 + 版本一致性 + 生成物一致性 + i18n 覆盖
 ```
@@ -149,13 +149,15 @@ npm run check  # 语法检查 + 版本一致性 + 生成物一致性 + i18n 覆�
 - **版本一致性**：设置页页脚那句「静态版 vX.Y.Z」是手写常量，`tools/syntax-check.mjs` 会把它与 `package.json.version` 比对，漏改直接 FAIL（0.6.1 发布前就漏过一次，页脚仍显示 v0.6.0）。
 - **生成物**：`dynamic/host.body.js` 由 `tools/build-body.mjs` 从 `lib/host.js` 生成，`.chunks/*.txt` 由 `tools/chunk-src.mjs` 生成；`npm run check` 用 `--verify` 校验两者与源码一致，防止「源码改了、粘贴物还是旧版」的静默漂移。
 
-## 10. 发版流程
+## 10. 分支与发版流程
 
-1. 确认工作区干净、`npm test` 与 `npm run check` 通过；
+分支结构与 `dsh-tts-studio` 一致：`main` 是发布分支，`dev` 是集成分支。**新改动一律先落到 `dev`，再随发版合进 `main`**；功能分支从 `dev` 拉、合回 `dev` 后删除。`main` 上只做发版那一下。
+
+1. 在 `dev`（或从 `dev` 拉出的 `feat/*` 分支）上开发，确认工作区干净、`npm test` 与 `npm run check` 通过；
 2. 改 `package.json` 的 `version`，同时改两处 `versionText()`（不改会被 `npm run check` 拦下）；
 3. 在 `CHANGELOG.md` 顶上加新版本段落；
-4. 提交、打 annotated tag：`git tag -a v0.6.1 -m "v0.6.1"`；
-5. `git push origin main --tags`；
+4. `dev` 上提交 → 切 `main` 合入 `dev`（发版合并提交写成 `release: vX.Y.Z — 摘要`），打 annotated tag：`git tag -a v0.6.2 -m "v0.6.2"`；
+5. `git push origin dev main --tags`；
 6. 在 `main` 上 `npm publish`（需要 OTP；发出去的是 tarball，`files` 已排除 `tools/`、`.chunks/`）；
 7. 确认 `npm view dsh-chime-alerts version` 与 tag 一致；
 8. 检查 GitHub 仓库 topics 里仍有 `dsh-plugin`（生态入口靠它）。
@@ -185,7 +187,20 @@ npm 上同一版本不能发两次——要补发只能提升版本号（或 72 
 - 插件元数据：`locale/{zh,en,ja,es,fr,de,ru,pt}.json` 提供插件详情页的 `title` / `description`（对齐 tts 的 `locale/` 机制），`package.json` 的 `exports` 与 `files` 已含 `locale`。
 - **测试**：`tools/test-i18n.mjs` 解析两份客户端里的 `MESSAGES` 字面量，断言「`T()` 用到的每个英文键在 6 张表里都有值、没有空值、两份客户端的表逐键相同」；已接进 `npm run check` 与 `npm test`，漏译会直接 FAIL。
 
-## 13. 约定
+## 13. 图标（v0.6.2）
+
+两处图标，来源不同：
+
+- **设置导航图标**：注册 DSH 外壳的 `settings.section.icon` 槽——
+  `ctx.slots.inject('settings.section.icon', () => ctx.slots.register({ name:'settings.section.icon', id:'chime-alerts', order:25 }, NavBellIcon))`。
+  槽由 `dsh-client-ui-settings-general` 声明为 `{kind:'list', scope:'root', inline:true}`，渲染点是
+  `span.navIcon > renderSlot('settings.section.icon', {size:16, active}, {only: row.id, fallback: navIcon(row.id)})`；
+  **注册 id 必须与 `settings.section` 的 id 相同**，否则不渲染；组件收到 `size` 与 `active`，外壳拥有按钮、文字与装饰边框。
+  `NavBellIcon` 画的是 16 单位描边铃铛（`currentColor`，随主题），svg 上带 `data-chime-nav-icon`。
+- **旧 DOM 方案降级为兜底**：`syncNavIcon()` 每次同步先查页面上有没有 `[data-chime-nav-icon]`，有就清掉 `[data-chime-nav]` 标记直接返回；没有（老版本 DSH 没声明该槽）才走 v0.5.10 的「按文字找行 → CSS `::before` 遮罩画铃铛」。之所以必须换：DSH 0.2.2 的行结构是 `button.navCell > span.navIcon(svg) + span.navLabel`，旧实现取 `svg.parentElement` 拿到的是空文字的 `span.navIcon`，条件永不成立 → 导航项一直退回外壳齿轮。
+- **插件图标**：包根 `icon.svg`（36×36、透明底、不自绘 tile、自包含，只含本地命名的渐变），经 `package.json` 的 `"./icon": "./icon.svg"` 导出并列入 `files`；插件管理器的卡片、详情与组件行据此显示，缺图时它会给默认美术。琥珀色（`#F2B65C → #DE8A2E`）呼应设置页里已静音标记的 warn 琥珀，与相邻官方插件的蓝色系形成区分。
+
+## 14. 约定
 
 - 只用公开的 `ctx` API 与已探测的 DSH 服务；依赖 DSH 内部事件契约的地方都在代码里写了「旧形态 / 新形态」双分支。
 - 浏览器半不发网络请求，只访问本机端点；宿主半不读会话正文，只读事件与元数据。

@@ -135,7 +135,7 @@ Status: **Windows** tested locally; **Linux** tested on Ubuntu 22.04.5 (GNOME 42
 - The **macOS branch has not been tested on a real Mac**.
 - Dedupe decides "same machine" from the page address (`localhost` / `127.0.0.1`); opening the page through a tunnel from another machine looks local, so turn dedupe off in that setup.
 - Latency: ≤ ~1.5 s for the dynamic build; the static build is immediate for completion events (snapshot subscription) and ≤ ~1.5 s for events needing a human (polling plus a 3 s host throttle).
-- The navigation marker and workspace-mute badge depend on the shell DOM; a DSH redesign may need a small adaptation (diagnostics shows the match count).
+- The navigation icon rides DSH's `settings.section.icon` slot instead of touching the shell DOM; only the workspace-mute badge still depends on the shell's row structure, so a DSH redesign may need a small adaptation (diagnostics shows the match count).
 - Depends on DSH internal event contracts (not a public API); run `npm test` after upgrading DSH.
 
 ## FAQ
