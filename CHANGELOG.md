@@ -9,6 +9,7 @@
 - **审计 LOW 随之消失**：那条「音频库上传无总量配额、可重复填满配置盘」长在 `saveaudio`（动态桥 handler）上；删掉动态安装后该端点不存在。静态端点仍只有 `sysget`/`sysset`/`sysbeep`/`sysnotify`/`events`，请求体 64KB 上限与试听限流不变。
 - **第三方许可（新）**：新增 `THIRD_PARTY.md`——铃铛路径来自 **Feather Icons**（MIT，附许可证全文），其余图标为本仓库自绘（下拉 chevron / 勾改为自己画的几何，不再沿用 DSH 设置页图标形状）；同时列出只在运行时调用、不随包分发的系统组件（Windows `wscript`/WMP/PowerShell+WinRT、macOS `osascript`/`afplay`、Linux `notify-send`/`canberra-gtk-play`/`paplay`）。README / README.en 文档表、`package.json.files` 与 `SECURITY.md` 的发布物清单同步。
 - **工程**：版本 `0.6.2 → 0.6.3`；`npm test` 变成 **310 项**（宿主 173 + 客户端 137，动态客户端 146 项随功能删除）；`npm run check` 不再校验生成物；`tools/syntax-check.mjs` 与 `tools/test-i18n.mjs` 只读 `lib/client.web.js`；`CONTRIBUTING.md` 的代码结构表、开发循环与冒烟清单，`docs/TECHNICAL.md` 的架构 / 测试 / 发版，`docs/REGISTRIES.md` 的断言数一并更新。
+- **设置页文案梳理（不改行为）**：通道 chip「宿主蜂鸣 → **宿主提醒**」——这个开关同时管「响铃」和「通知」，旧名与行为不符；分组标题改为「任务完成 / 失败与打断 / 需要你处理」，组内按钮「本组全开 / 本组全关 → 全开 / 全关」；卡片徽标「静音 → 已关闭」（工作区静音那处仍是「静音」）；十条事件说明去掉括号补充（如「后台作业（如 shell 后台任务）执行完成」→「后台作业跑完」），「其他打断」改「运行被打断」与宿主通知标题一致；总开关关掉时副标题改为「总开关已关闭，不会提醒」（旧写法把「（总开关已关）」缀在「N / 10 个事件会提醒」后面，读起来像仍在提醒）；诊断区首行修掉「静态版 静态版 v0.6.3」的重复（标题改「版本」、值只留版本号）；宿主提醒弹窗三段并成两段。字典新增 6 个英文键的六语种译文、移除 7 个不再使用的旧键；客户端断言改为按 `data-chip` 定位宿主提醒 chip。
 
 ## v0.6.2
 
