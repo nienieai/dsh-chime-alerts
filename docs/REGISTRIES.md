@@ -74,6 +74,7 @@
 - [x] README 放真实界面截图（`docs/screenshots/`，工作区名为示例）
 - [x] 静态双端（`exports["./client"]` + `dsh.client`）实测可用
 - [x] `npm publish` 0.6.1（2026-11-24 发布，`latest` 指向 0.6.1；`v0.6.0` → `348f155`、`v0.6.1` → `a3eb6e5` 两个 tag 均已推送）
+- [x] `npm publish` 0.6.3（2026-11-29 发布，`latest` 指向 0.6.3；`v0.6.3` → `9fb5e2a`，与发版合并提交同一个。首次走 npm Trusted Publishing：推 tag 后由 Actions 发布并签名 provenance，仓库无 token；0.6.2 未单独发布，改动并入 0.6.3）
 - [x] 安全加固（v0.6.1）：端点鉴权、请求体上限、试听限流、宿主音白名单
 
 ## 四、发布命令（备忘）
