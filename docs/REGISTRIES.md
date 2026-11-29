@@ -79,12 +79,14 @@
 ## 四、发布命令（备忘）
 
 ```sh
-npm test                       # 460 项断言（宿 187 / 动态 140 / 静态 133）
-npm run check                  # 语法 + 版本一致性 + 生成物一致性
+npm test                       # 310 项断言（宿主 173 / 客户端 137）
+npm run check                  # 语法 + 版本一致性 + i18n
 npm pack --dry-run             # 核对发布物清单
-npm publish                    # 需要维护者终端做 2FA（--otp 或网页 /auth/cli/*）
-git tag -a v0.6.x -m "v0.6.x" && git push origin v0.6.x
+git tag -a v0.6.x -m "v0.6.x"
+git push origin v0.6.x         # 推 tag → .github/workflows/publish.yml 自动 npm publish（OIDC，无 token/OTP）
 ```
+
+发布由 CI 做；只有 CI 不可用时才在本地 `npm publish` 兜底（那时需要维护者终端做 2FA：`--otp` 或网页 `/auth/cli/*`）。
 
 ## 五、参考
 

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Alertas sonoros",
+    "description": "Alertas sonoros para dez eventos do agente: fim de turno, subtarefa, tarefa em segundo plano, aprovação, aprovação de plugin, pergunta, revisão de plano, meta bloqueada, interrupção e falha de tarefa. Cada evento pode ficar desligado, com bipe ou com notificação; os alertas do host continuam com a página fechada."
+  }
+}

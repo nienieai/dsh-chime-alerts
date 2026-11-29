@@ -1,0 +1,14 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Sound alerts">
+  <path d="M25.68 13.52A7.68 7.68 0 0 0 10.32 13.52c0 8.96-3.84 11.52-3.84 11.52h23.04s-3.84-2.56-3.84-11.52" stroke="url(#chime-bell)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="18" cy="29.3" r="2.2" fill="url(#chime-bell-clapper)" />
+  <defs>
+    <linearGradient id="chime-bell" x1="6.5" y1="11" x2="29.5" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F2B65C" />
+      <stop offset="1" stop-color="#DE8A2E" />
+    </linearGradient>
+    <linearGradient id="chime-bell-clapper" x1="15.8" y1="27.1" x2="20.2" y2="31.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F2B65C" />
+      <stop offset="1" stop-color="#DE8A2E" />
+    </linearGradient>
+  </defs>
+</svg>

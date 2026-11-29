@@ -1,5 +1,34 @@
 # 更新日志
 
+## v0.6.3
+
+**只保留一条安装路径，并把端点的准入判定收紧**——顺带补上第三方许可声明。审计（0.6.1）的两条发现：MEDIUM 在本版修掉，LOW 随动态安装一起消失。
+
+- **安全 · 兜底准入改成白名单（修审计 MEDIUM）**：没有 `connection` 服务时，旧判定是「`Origin` 与 `Host` 相等就放行」，可被 DNS rebinding 绕过——攻击页在 `evil.example`，把该域解析到 `127.0.0.1` 后请求 `http://evil.example:端口/…`，浏览器发来的 `Host` 与 `Origin` 都是 `evil.example`；同时缺 `Origin` 的写请求也会直接放行。现在：`Host` 必须是 loopback 字面量（`127.0.0.1` / `localhost` / `[::1]`）或服务自身 origin；写操作必须带 `Origin` 且与本机同源；`Origin` 出现时必须与 `Host` 一致；`Sec-Fetch-Site` 只接受 `same-origin` / `none`。宿主测试新增 6 条（rebinding 的 Host+Origin 同域变体、缺 Origin 的 POST、Host/Origin 不同名、`cross-site` 元数据、同源放行）。
+- **移除动态安装**：删除 `lib/client.js`、`dynamic/host.body.js`、`.chunks/`、`tools/build-body.mjs`、`tools/chunk-src.mjs`、`tools/test-client.mjs`；`lib/host.js` 去掉 `harness` 参数、全部桥 handler（`sysget`/`sysset`/`sysbeep`/`sysnotify`/`saveaudio`/`loadall`/`loadaudio`/`pull`/`setalways`）与宿主磁盘音频库，入口简化为 `createHostPlugin(ctx, nodeIo)`。安装只剩 Plugin Manager / npm 一条路（沿用 0.6.2 已对齐的文档）。
+- **审计 LOW 随之消失**：那条「音频库上传无总量配额、可重复填满配置盘」长在 `saveaudio`（动态桥 handler）上；删掉动态安装后该端点不存在。静态端点仍只有 `sysget`/`sysset`/`sysbeep`/`sysnotify`/`events`，请求体 64KB 上限与试听限流不变。
+- **第三方许可（新）**：新增 `THIRD_PARTY.md`——铃铛路径来自 **Feather Icons**（MIT，附许可证全文），其余图标为本仓库自绘（下拉 chevron / 勾改为自己画的几何，不再沿用 DSH 设置页图标形状）；同时列出只在运行时调用、不随包分发的系统组件（Windows `wscript`/WMP/PowerShell+WinRT、macOS `osascript`/`afplay`、Linux `notify-send`/`canberra-gtk-play`/`paplay`）。README / README.en 文档表、`package.json.files` 与 `SECURITY.md` 的发布物清单同步。
+- **工程**：版本 `0.6.2 → 0.6.3`；`npm test` 变成 **310 项**（宿主 173 + 客户端 137，动态客户端 146 项随功能删除）；`npm run check` 不再校验生成物；`tools/syntax-check.mjs` 与 `tools/test-i18n.mjs` 只读 `lib/client.web.js`；`CONTRIBUTING.md` 的代码结构表、开发循环与冒烟清单，`docs/TECHNICAL.md` 的架构 / 测试 / 发版，`docs/REGISTRIES.md` 的断言数一并更新。
+- **设置页文案梳理（不改行为）**：通道 chip「宿主蜂鸣 → **宿主提醒**」——这个开关同时管「响铃」和「通知」，旧名与行为不符；分组标题改为「任务完成 / 失败与打断 / 需要你处理」，组内按钮「本组全开 / 本组全关 → 全开 / 全关」；卡片徽标「静音 → 已关闭」（工作区静音那处仍是「静音」）；十条事件说明去掉括号补充（如「后台作业（如 shell 后台任务）执行完成」→「后台作业跑完」），「其他打断」改「运行被打断」与宿主通知标题一致；总开关关掉时副标题改为「总开关已关闭，不会提醒」（旧写法把「（总开关已关）」缀在「N / 10 个事件会提醒」后面，读起来像仍在提醒）；诊断区首行修掉「静态版 静态版 v0.6.3」的重复（标题改「版本」、值只留版本号）；宿主提醒弹窗三段并成两段。字典新增 6 个英文键的六语种译文、移除 7 个不再使用的旧键；客户端断言改为按 `data-chip` 定位宿主提醒 chip。
+- **截图**：两张文档图都换成 0.6.3 的界面——`docs/screenshots/hero-dark-zh.png`（568×500，页顶部到「任务完成」卡片结尾）与 `docs/screenshots/settings-dark-zh.png`（568×3552，整页长图：六段真机截图按卡片边框对齐拼接，接缝落在空白行，卡片左右边框在整张图里固定在同一列）。工作区名称仍替换为示例名（项目 A–G）。README.en 的分组名同步为 completed / failures & interruptions / needs your input。
+- **发版自动化**：新增 `.github/workflows/publish.yml`——推 `v*` tag 触发，校验 tag 与 `package.json.version` 一致、跑 `npm run check` 与客户端断言后 `npm publish --provenance`，再 `gh release create --generate-notes`。认证用 npm **Trusted Publishing（OIDC）**，仓库里不放 `NPM_TOKEN`，也不需要本地 OTP；宿主那 173 项断言依赖 Windows 的 `wscript`/`where`，Linux runner 上不跑。`docs/TECHNICAL.md` 第 10 节与 `docs/REGISTRIES.md` 的发布命令同步为「推 tag 即发布」，本地 `npm publish` 只作 CI 不可用时的兜底。
+
+## v0.6.2
+
+**设置页换皮，结构与行为不动**：分组、行序、开关语义、文案、i18n 全部保持原样，只把外观与三处下拉换成 DSH 设置页那一套（跟 `dsh-tts-studio` 的 0.6.x 设置页同一份规格）。宿主代码一行没改，宿主侧 187 项测试不受影响。
+
+- **外观对齐 DSH**：分组卡 `.5px border-l4` + `layer-2` 底 + 12px 圆角；行 `.5px border-l2` + `layer-1` 底 + 10px 圆角；开关换成 DSH primitive 的精确值（36×20、2px 内边距、16px 圆点、`corner-shape:round`，关 `border-l3`/`switch-thumb`、开 `brand-primary`/`label-primary-foreground`）；三选一换成 DSH Segmented（轨道 `layer-3`、选中块 `layer-1` + soft 阴影）；滑条 14px 圆点 + 4px 槽；按钮/图标键 32px + `radius-md`；徽章与 chip 补 `corner-shape:round`；悬停提示换成 DSH Tooltip 薄片。
+- **三处下拉自绘**（网页音 / 宿主音 / 通知等级）：可见控件是 32px 无边框 chip（`radius-md`、hover 浮底色、右侧 14px chevron，展开转 180°），菜单是 DSH 的菜单底座（`radius-lg` 16px、`--dsw-menu-surface-fill` + backdrop 模糊、`--dsw-elevation-prominent`、4px 内边距、34px 行高、13/20、选中行右侧打勾、禁用项半透明）；`position:fixed` 挂在下拉里，右边界对齐触发键、下方 4px，下方放不下而上方更宽时翻上去，宽度最宽 360px。键盘与语义补齐：`role="combobox"` + `aria-expanded`/`aria-activedescendant`、列表 `role="listbox"`、项 `role="option" aria-selected`，↑↓（跳过禁用、首尾回绕）、Home/End、Enter/Space、Esc（关闭并还焦点）、Tab、点外部关闭。
+- **原生 `<select>` 保留为隐藏值载体**：`aria-hidden`、不可聚焦、1px 透明，选项与值同步；设置逻辑与两套客户端测试对 `select.onChange` 的驱动方式不变（否则要重写 20 多条断言，而那是测试基础设施的耦合，不是行为变化）。
+- **i18n 对齐 `dsh-tts-studio`（跟随 DSH 的 8 种界面语言）**：原来 `T(zh, en)` 只有中英两档，`LANG` 也被粗暴地折成 `zh` / `en`。现在与 tts 同一套做法：`LOCALES = ['zh','en','ja','es','fr','de','ru','pt']`、`langTag()` 取 DSH locale 的 base tag、`MESSAGES` 六张字典（`ja` / `es` / `fr` / `de` / `ru` / `pt`，以英文原文为键、中文内联），缺译回落英文；`bindLocale` 换成 `langTag(snap.active)`，诊断行显示真实的 `LANG` 而不是 `zh`/`en` 两值。130 条键全部译出（系统音效名如 `Ding` / `Chimes` / `Windows Default` 保留原文，只译 `·` 后面的描述）。另外补了 `locale/*.json`（8 种语言的插件标题与简介，对齐 tts 的元数据机制），`package.json` 的 `exports` / `files` 加 `locale`。新增 `tools/test-i18n.mjs`（每个 `T()` 用到的英文键在 6 张表里都不缺、无空值、两份客户端字典逐键相同），已接进 `npm run check` 与 `npm test`。
+- **设置导航图标改用官方槽（修）**：`syncNavIcon()` 原先按「文字恰好等于分区标签、且有直属 svg」定位，但 DSH 0.2.2 的导航行是 `button.navCell > span.navIcon(svg) + span.navLabel`，取到的 `svg.parentElement` 是文字为空的 `span.navIcon`，条件永不成立 → 导航项一直显示外壳默认齿轮。现在注册 `settings.section.icon` 槽（id 与分区同为 `chime-alerts`、`NavBellIcon` 画 16 单位描边铃铛、`currentColor` 随主题），旧 DOM 方案降级为老版本兜底，并在同步前先检查槽是否已渲染，避免两套图标叠加。
+- **插件图标（新）**：补包根 `icon.svg`（36×36、透明底、不自绘 tile、自包含渐变；琥珀铃铛 `#F2B65C → #DE8A2E`，呼应已静音标记的 warn 琥珀），`package.json` 导出 `"./icon"` 并列入 `files`；插件管理页的卡片与详情不再回退默认美术。
+- **分支结构**：仓库改为与 `dsh-tts-studio` 一致的 `main`（发布）+ `dev`（集成），新改动先合 `dev` 再随发版合进 `main`；流程写进 `docs/TECHNICAL.md` 第 10 节。
+- **贡献文档**：新增 `CONTRIBUTING.md`（代码结构、开发循环与冒烟清单、分支与提交、发版、文档规则）与 `.github/pull_request_template.md`（第一条自检就是「base 选的是 `dev`」）；README / README.en 的「参与」段改成与 `dsh-tts-studio` 同一措辞（`main` 只放发布版、从 `dev` 拉分支、base 改 `dev`），文档表补 `CONTRIBUTING.md` 链接，「开发」里的断言数同步为 470。
+- **安装文档对齐 `dsh-tts-studio`**：README / README.en 与 `docs/INSTALL.md` 改成同一套四段式——让 DSH 自己装（创造模式）→ 插件页 → 命令行 link → npm，并补「怎么算装好了」；不再提供动态安装（`cordis_define` 粘贴）这条路，相关限制与 FAQ 措辞一并清掉。
+- **工程**：`.chunks/client.txt` 由 `tools/chunk-src.mjs` 重生成；版本 `0.6.1 → 0.6.2`（两处 `versionText()` 与 `package.json` 同改，`npm run check` 会比对）；`docs/TECHNICAL.md` 新增「11. 设置页外观（v0.6.2）」「12. 界面语言（i18n）」「13. 图标（v0.6.2）」，原「约定」顺延为 14。
+- **测试**：`npm run check` + `node tools/syntax-check.mjs`、`node tools/test-client.mjs`（146 项）、`node tools/test-client-web.mjs`（137 项）全过；静态版截图 `docs/screenshots/settings-dark-zh.png` 仍是 0.6.1 的界面，等真机重拍。
+
 ## v0.6.1
 
 **一次完整的安全审计与加固**：插件自己开的本地 HTTP 端点此前没有任何鉴权，其中一条链路可以被打成「任意网页 → 持久化代码执行」。本版修掉了这条链，并顺带修掉一批会让提醒静默丢失的问题。

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Avisos de sonido",
+    "description": "Avisos sonoros para diez eventos del agente: fin de turno, subtarea, tarea en segundo plano, aprobación, aprobación de plugin, pregunta, revisión de plan, objetivo bloqueado, interrupción y fallo de tarea. Cada evento puede estar desactivado, con pitido o con notificación; los avisos del host siguen activos con la página cerrada."
+  }
+}

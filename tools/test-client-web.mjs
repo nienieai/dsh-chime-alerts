@@ -10,6 +10,13 @@ const source = readFileSync(new URL('../lib/client.web.js', import.meta.url), 'u
 // 版本号从 package.json 取，避免发版时测试里的硬编码字符串也跟着漂（0.6.1 就漂过一次）
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 
+// 没有 locale 服务时，客户端用 navigator.language 决定默认语言（lib/client.web.js 的
+// navLang → LANG）。这个值随运行平台变化：Windows 开发机是 zh-CN，GitHub 的 Linux
+// runner 是 en-US，于是「默认语言下 label 返回中文」「总开关存在」这类中文文案断言
+// 只在本地过、到 CI 整片翻（v0.6.3 发版就卡在这里）。测试里固定成 zh-CN；要验英文
+// 界面走 makeEnv(..., 'en-US') 注入 locale 服务，不依赖这个默认值。
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'zh-CN' }, configurable: true })
+
 let failures = 0
 const ok = (cond, label) => {
   if (cond) console.log('PASS', label)
@@ -561,7 +568,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   ok(env.oscs.length === n, '3s 节流生效（同来源不重复）')
 }
 
-// 9. 设置页渲染 10 张事件卡片 + 四个开关（静态版含宿主蜂鸣开关）
+// 9. 设置页渲染 10 张事件卡片 + 四个开关（静态版含宿主提醒开关）
 {
   const env = makeEnv()
   const page = render(env.slotRegs.find((r) => r.options.name === 'settings.section').component())
@@ -569,7 +576,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   ok(byText(page, '声音提醒') !== undefined, '总开关存在')
   ok(byText(page, '网页响铃') !== undefined, '网页响铃开关存在')
   ok(byText(page, '网页通知') !== undefined, '网页通知开关存在')
-  ok(byText(page, '宿主蜂鸣') !== undefined, '宿主蜂鸣开关存在')
+  ok(page.find((n) => n.type === 'button' && n.props && n.props['data-chip'] === 'hostBeep') !== undefined, '宿主提醒开关存在')
   ok(byText(page, '插件授权') !== undefined, '渲染「插件授权」事件行')
   ok(page.filter((n) => n.type === 'input' && n.props && n.props.type === 'range' && n.props.min === 0 && n.props.max === 100).length === 10, '每个事件都有常驻音量滑条（不再折叠隐藏）')
 }
@@ -1110,6 +1117,20 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   const row = dom.findAll('.navCell')[0]
   ok(row !== undefined && row.getAttribute('data-chime-nav') === '1', '英文界面按 Sound Alerts 定位到导航行')
   dom.restore()
+}
+
+// 15d. v0.6.2：导航图标改为注册外壳的 settings.section.icon 槽（与动态版同一套）
+// 回归背景：DSH 0.2.2 的导航行是 `button.navCell > span.navIcon(svg) + span.navLabel`，
+// 旧 DOM 方案取 svg.parentElement 拿到的是空文字的 span.navIcon，条件永不成立 → 回退齿轮。
+{
+  const env = makeEnv()
+  const reg = env.slotRegs.find((r) => r.options.name === 'settings.section.icon')
+  ok(reg !== undefined, '注册 settings.section.icon 槽')
+  ok(reg !== undefined && reg.options.id === 'chime-alerts', '图标 id 与设置分区一致')
+  const drawn = reg === undefined ? [] : render({ type: reg.component, props: { size: 16 } })
+  const svg = drawn.find((n) => n.type === 'svg')
+  ok(svg !== undefined, '图标组件渲染出 svg')
+  ok(svg !== undefined && svg.props['data-chime-nav-icon'] === '1', 'svg 带 data-chime-nav-icon')
 }
 
 // 15c. 打开页面时不得补响宿主积压事件（并发轮询竞态）

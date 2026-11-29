@@ -1,0 +1,94 @@
+name: publish
+
+# 发版：把 annotated tag（vX.Y.Z）推上去，这里负责 npm publish + GitHub Release。
+# 认证走 npm Trusted Publishing（OIDC），仓库里不放任何 token。
+#
+# 前置（只能在 npm 网页做一次，字段建立后不能改，改要删掉重建）：
+#   https://www.npmjs.com/package/dsh-chime-alerts/access → Trusted Publisher
+#     Publisher          GitHub Actions
+#     Organization/user  nienieai
+#     Repository         dsh-chime-alerts
+#     Workflow filename  publish.yml
+#     Environment name   （留空）
+#     Allowed actions    勾选 Allow npm publish
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已推送的 tag（vX.Y.Z），用于补发已存在版本之外的手动触发'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh release create
+      id-token: write # OIDC：npm Trusted Publishing + provenance
+    steps:
+      - name: 解析要发布的 tag
+        id: ref
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "tag 必须以 v 开头：$tag" >&2; exit 1 ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "resolved tag: $tag"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ref.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+
+      # node 22 自带的 npm 10 太旧：trusted publishing 需要较新的 npm
+      - name: 升级 npm
+        run: npm install -g npm@latest && npm -v
+
+      - name: tag 与 package.json 版本必须一致
+        env:
+          TAG: ${{ steps.ref.outputs.tag }}
+        run: |
+          want="v$(node -p "require('./package.json').version")"
+          if [ "$want" != "$TAG" ]; then
+            echo "tag 与版本不一致：$TAG vs $want" >&2
+            exit 1
+          fi
+          echo "version ok: $want"
+
+      - name: 语法、版本一致性与 i18n
+        run: npm run check
+
+      # 宿主 173 项断言依赖 Windows 的 wscript / where，runner 是 Linux，只跑客户端那套
+      - name: 客户端断言
+        run: node tools/test-client-web.mjs
+
+      # NODE_AUTH_TOKEN 置空：setup-node 会写一个占位 token 进 .npmrc，
+      # 它一旦生效就会顶掉 OIDC；置空后 npm 走 trusted publishing。
+      - name: Publish（OIDC，无 token）
+        env:
+          NODE_AUTH_TOKEN: ''
+        run: npm publish --provenance --access public
+
+      - name: 建 GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ref.outputs.tag }}
+        run: gh release create "$TAG" --verify-tag --generate-notes

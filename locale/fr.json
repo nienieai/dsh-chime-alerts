@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Alertes sonores",
+    "description": "Alertes sonores pour dix événements de l'agent : fin de tour, sous-tâche, tâche d'arrière-plan, approbation, approbation de plugin, question, revue de plan, objectif bloqué, interruption et échec de tâche. Chaque événement est désactivé, bip ou notification ; les alertes de l'hôte continuent page fermée."
+  }
+}

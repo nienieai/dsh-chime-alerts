@@ -9,7 +9,7 @@ English · [中文](README.md)
 [![version](https://img.shields.io/badge/version-0.6.1-blue)](CHANGELOG.md)
 [![npm](https://img.shields.io/npm/v/dsh-chime-alerts?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-chime-alerts)
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8a8a8a)](#platform-support)
-[![tests](https://img.shields.io/badge/tests-460%20assertions-2ea44f)](docs/TECHNICAL.md)
+[![tests](https://img.shields.io/badge/tests-470%20assertions-2ea44f)](docs/TECHNICAL.md)
 [![stars](https://img.shields.io/github/stars/nienieai/dsh-chime-alerts?style=social)](https://github.com/nienieai/dsh-chime-alerts)
 
 ![Top of the sound-alerts settings page: master switch, three channel chips, dedupe switch, and the "Task complete" card with browser sound, volume, host alert mode and notification level](docs/screenshots/hero-dark-zh.png)
@@ -26,7 +26,7 @@ When something happens in DSH that you would want to know about, you get a chime
 - 🔇 **Dedupe**: when both the page and the host are on, a given machine chimes once.
 - 🌙 **Per-workspace mute**, with a small read-only marker next to the workspace title.
 - 🖥️ **Cross-platform**: tested on Windows and on Linux (Ubuntu 22.04); macOS implemented, awaiting a real-machine test.
-- 🈶 **Bilingual UI** (Chinese / English), following the DSH language setting.
+- 🈶 **Follows all 8 DSH UI languages** (Chinese, English, 日本語, Español, Français, Deutsch, Русский, Português): the settings page, the page's own strings and the plugin detail follow the DSH language setting, falling back to English when a string is missing.
 
 ## Why install it
 
@@ -70,19 +70,25 @@ Three chips at the top of the settings page show which channels are live.
 
 Prerequisite: DeepSeek Harness (desktop or web) with Node ≥ 22.19.
 
-**Option 1 — from the plugins page (recommended)**
+**Option 1 — let DSH install it (recommended)**
+
+No commands to remember, no folder to hunt for, no enable switch to track down: DSH does it for you.
+
+Switch DSH to **creation mode** (in the mode picker; standard mode is for everyday work, creation mode for changing DSH itself), start a new session and send this line as-is:
+
+> Install the DSH plugin dsh-chime-alerts (npm package `dsh-chime-alerts`) into the current profile and enable it, then tell me whether I need to refresh the page or restart DSH, and how to make the first alert sound.
+
+It installs the package, flips the switch and asks for a refresh or restart when needed. Nothing else to do afterwards.
+
+> Already cloned the repository? Replace the package name with the folder, e.g. "install the local folder `C:\Embedded\K230\dsh-chime-alerts` as a DSH plugin and enable it".
+>
+> Creation mode needs a Host with an editable profile; if the mode menu shows it as unavailable, use any option below.
+
+**Option 2 — from the plugins page**
 
 1. DSH → **Plugins** → **Add plugin**;
-2. pick this repository folder (the one with `package.json`);
-3. enable the plugin, refresh the page.
-
-**Option 2 — from npm (no clone needed)**
-
-```bash
-dsh plugin --profile desktop add dsh-chime-alerts
-```
-
-Pin a version with `dsh-chime-alerts@0.6.1`. For a browser-only deployment use `--profile web` instead (same for the clone-and-link option below). Refresh the page afterwards; if the plugin still shows as disabled, flip its switch on.
+2. pick this repository folder **itself** (the one with `package.json`, not its parent);
+3. back on the plugin list, make sure the switch is on, then refresh the page — "Sound alerts" appears in Settings.
 
 **Option 3 — clone and link**
 
@@ -91,11 +97,17 @@ git clone https://github.com/nienieai/dsh-chime-alerts.git
 dsh plugin --profile desktop add link:./dsh-chime-alerts
 ```
 
-**Option 4 — dynamic install (nothing written to disk, re-paste after a DSH restart)**
+**Option 4 — from npm (no clone needed)**
 
-Hand `dynamic/host.body.js` and `lib/client.js` to `cordis_define` (both halves must come from the same package) and activate them with `cordis_run`. See **[docs/INSTALL.md](docs/INSTALL.md)** for the detailed steps.
+```bash
+dsh plugin --profile desktop add dsh-chime-alerts
+```
 
-> Refresh the page after installing to load the UI half; host-side changes need a DSH restart.
+Pin a version with `dsh-chime-alerts@0.6.2`. For a browser-only deployment use `--profile web` instead (same for the clone-and-link option above).
+
+**How to tell it worked**: the plugin is enabled in the list, Settings has a "Sound alerts" page, and the sidebar entry shows a bell. A page refresh reloads only the UI half; host-side changes need a DSH restart.
+
+Detailed install, uninstall and troubleshooting: **[docs/INSTALL.md](docs/INSTALL.md)**.
 
 ## Why it is off by default
 
@@ -106,7 +118,7 @@ Hand `dynamic/host.body.js` and `lib/client.js` to `cordis_define` (both halves 
 
 ## What it looks like
 
-Settings → **Sound alerts**: master switch and three channel chips at the top, ten event cards below (grouped as primary / other / human action needed), then per-workspace mute and diagnostics.
+Settings → **Sound alerts**: master switch and three channel chips at the top, ten event cards below (grouped as completed / failures & interruptions / needs your input), then per-workspace mute and diagnostics.
 
 ![The full sound-alerts settings page: master switch, three channels, ten event cards with browser sound, volume, host alert mode and details, the workspace mute list, and diagnostics (workspace names in the screenshot are samples)](docs/screenshots/settings-dark-zh.png)
 
@@ -127,15 +139,15 @@ Status: **Windows** tested locally; **Linux** tested on Ubuntu 22.04.5 (GNOME 42
 - Reads local session state only — **no network calls, nothing uploaded**. No audio files are bundled; built-in chimes are synthesised in the browser.
 - All five local endpoints (`sysget` / `sysset` / `sysbeep` / `sysnotify` / `events`) run through DSH's session check (`requestRejection`), falling back to a same-origin + loopback rule when the `connection` service is absent.
 - Preview endpoints are rate limited (700 ms per event, 10 per 10 s), request bodies are capped at 64 KB, and host sounds come from an allow-list — see [SECURITY.md](SECURITY.md).
-- UI settings live in browser `localStorage`; host alert settings live under `~/.dsh/plugins/dsh-chime-alerts`, shared by static and dynamic installs.
+- UI settings live in browser `localStorage`; host alert settings live under `~/.dsh/plugins/dsh-chime-alerts` and survive a reinstall.
 
 ## Known limitations
 
 - Only events visible to this DSH process are covered; with the page closed only host alerts work (and the event must not be "off").
 - The **macOS branch has not been tested on a real Mac**.
 - Dedupe decides "same machine" from the page address (`localhost` / `127.0.0.1`); opening the page through a tunnel from another machine looks local, so turn dedupe off in that setup.
-- Latency: ≤ ~1.5 s for the dynamic build; the static build is immediate for completion events (snapshot subscription) and ≤ ~1.5 s for events needing a human (polling plus a 3 s host throttle).
-- The navigation marker and workspace-mute badge depend on the shell DOM; a DSH redesign may need a small adaptation (diagnostics shows the match count).
+- Latency: completion events are immediate (session snapshot subscription); events needing a human are ≤ ~1.5 s (polling plus a 3 s host throttle).
+- The navigation icon rides DSH's `settings.section.icon` slot instead of touching the shell DOM; only the workspace-mute badge still depends on the shell's row structure, so a DSH redesign may need a small adaptation (diagnostics shows the match count).
 - Depends on DSH internal event contracts (not a public API); run `npm test` after upgrading DSH.
 
 ## FAQ
@@ -159,32 +171,32 @@ Yes — turn off the browser beep chip and set events to notify.
 
 | Document | Contents |
 |---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | Static / dynamic install, uninstall, troubleshooting |
+| [docs/INSTALL.md](docs/INSTALL.md) | Install, uninstall, troubleshooting |
 | [docs/TECHNICAL.md](docs/TECHNICAL.md) | Architecture, event contracts, endpoints and auth, settings shape, tests and releasing |
 | [docs/REGISTRIES.md](docs/REGISTRIES.md) | Market requirements and listing status |
 | [docs/TODO.md](docs/TODO.md) | Open work and trade-offs |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, branch model, commit rules |
+| [THIRD_PARTY.md](THIRD_PARTY.md) | Third-party icons and runtime system components |
 | [SECURITY.md](SECURITY.md) | Security model and reporting |
 
 ## Development
 
 ```sh
-npm test       # host 187 + dynamic client 140 + static client 133 = 460 assertions (plain Node)
-npm run check  # syntax check, version consistency, generated-file consistency
-npm run body   # rebuild dynamic/host.body.js after editing lib/host.js
-npm run chunks # rebuild .chunks/*.txt (paste frames for the dynamic install)
+npm test       # host 173 + client 137 = 310 assertions (plain Node)
+npm run check  # syntax check, version consistency, i18n coverage
 ```
 
 ## Contributing
 
-Issues and PRs are welcome. Run `npm run check` before submitting, and update [CHANGELOG.md](CHANGELOG.md) for user-visible changes. Release steps live in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+Issues and pull requests are welcome. `main` holds released versions only; `dev` is the working branch. Branch off `dev` and open the PR against `dev` (the base defaults to `main`). Run the local checks before sending a change — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 If this plugin saves you time, a ⭐ is the best thanks.
 
 ## Notes
 
 - **How it was built**: code and documentation were produced with **AI agent tooling**; the human set direction, made the trade-offs and accepted the result.
-- **Translations**: the English README and the English UI strings were translated by an AI agent; wording may be off in places. Issues and PRs welcome.
+- **Translations**: the English README and all UI strings were translated by AI agents; wording may be off in places. Issues and PRs welcome.
 - **Screenshots**: taken from the real UI, with workspace names replaced by sample names.
 
 This is an **unofficial community project**, not affiliated with or endorsed by DeepSeek; "DeepSeek" in the name only identifies the harness it plugs into.
