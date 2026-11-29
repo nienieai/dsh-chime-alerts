@@ -68,19 +68,25 @@
 
 前提：已经装好 **DeepSeek Harness**（桌面端或 Web 端均可），Node ≥ 22.19。
 
-**方式一：从插件页安装（推荐）**
+**方式一：让 DSH 自己装（推荐）**
+
+不用记命令、不用找目录，也不用管启用开关——把这件事交给 DSH 自己做。
+
+在 DSH 里把模式切到 **创造模式**（模式选择器里；日常任务用「标准模式」，改 DSH 自己时用「创造模式」），再新建一个会话，把下面这段话原样发过去：
+
+> 帮我装一下 DSH 插件 dsh-chime-alerts（npm 包名 dsh-chime-alerts）：装到当前 profile 并启用，然后告诉我装完要不要刷新页面或重启 DSH，以及第一次怎么让提醒出声。
+
+它会自己安装、打开开关，并按需要提示你刷新页面或重启 DSH。之后就不用再管安装了。
+
+> 已经把仓库克隆到本地的话，把那句话里的包名换成目录，例如：把本地目录 `C:\Embedded\K230\dsh-chime-alerts` 装成 DSH 插件并启用。
+>
+> 创造模式需要 Host 提供可编辑的 profile：如果模式菜单里它显示「暂时不可用」，改用下面任一方式。
+
+**方式二：从插件页安装**
 
 1. 打开 DSH → **插件** → **添加插件**；
-2. 选择本仓库目录（就是含 `package.json` 的那层）；
-3. 打开插件开关，刷新页面。
-
-**方式二：从 npm（不用克隆仓库）**
-
-```bash
-dsh plugin --profile desktop add dsh-chime-alerts
-```
-
-要固定版本就写 `dsh-chime-alerts@0.6.1`。纯 Web 部署把 `--profile desktop` 换成 `--profile web`（下面 clone 的方式同理）。装完刷新页面；如果插件列表里它还是关着的，把开关打开。
+2. 选中仓库目录**本身**（含 `package.json` 的那一层，不是它的上级）；
+3. 装完回到插件列表确认开关是打开的，然后刷新页面——设置里会多出「声音提醒」。
 
 **方式三：命令行 + 本地目录**
 
@@ -89,11 +95,17 @@ git clone https://github.com/nienieai/dsh-chime-alerts.git
 dsh plugin --profile desktop add link:./dsh-chime-alerts
 ```
 
-**方式四：动态安装（不落盘，重启 DSH 后需重装）**
+**方式四：从 npm（不用克隆仓库）**
 
-把 `dynamic/host.body.js` 和 `lib/client.js` 全文分别交给 `cordis_define`，再用 `cordis_run` 激活。两半**必须是同一个包**，否则更新时会把另一半卸载。详细步骤与排错见 **[docs/INSTALL.md](docs/INSTALL.md)**。
+```bash
+dsh plugin --profile desktop add dsh-chime-alerts
+```
 
-> 装完要**刷新页面**让界面部分加载；宿主部分的改动需要重启 DSH 才生效。
+要固定版本就写 `dsh-chime-alerts@0.6.2`。纯 Web 部署把 `--profile desktop` 换成 `--profile web`（上面 clone 的方式同理）。
+
+**怎么算装好了**：插件列表里它是开启状态、设置里多出「声音提醒」、侧栏导航那一项是铃铛。刷新页面只加载界面部分；宿主部分的改动要重启 DSH 才生效。
+
+更细的安装、卸载与排错见 **[docs/INSTALL.md](docs/INSTALL.md)**。
 
 ## 为什么默认是关的
 
@@ -125,14 +137,14 @@ dsh plugin --profile desktop add link:./dsh-chime-alerts
 - 只读本机会话状态，**不联网、不上传**任何内容；仓库里不含音频文件，内置提示音全部由浏览器合成。
 - 插件开的 5 条本地端点（`sysget` / `sysset` / `sysbeep` / `sysnotify` / `events`）都先过 DSH 的会话鉴权（`requestRejection`），没有 `connection` 服务时退回「同源 + 回环」保守判定。
 - 试听类端点限流（同事件 700ms、全局 10 次 / 10s），请求体上限 64 KB，宿主音只接受白名单值——详见 [SECURITY.md](SECURITY.md)。
-- 设置存浏览器 `localStorage`；宿主提醒配置存 DSH 数据目录 `~/.dsh/plugins/dsh-chime-alerts`（Windows 为 `%USERPROFILE%\.dsh\plugins\dsh-chime-alerts`），静态与动态安装共用。
+- 设置存浏览器 `localStorage`；宿主提醒配置存 DSH 数据目录 `~/.dsh/plugins/dsh-chime-alerts`（Windows 为 `%USERPROFILE%\.dsh\plugins\dsh-chime-alerts`），重装不丢。
 
 ## 已知限制
 
 - 只覆盖本 DSH 进程能观察到的事件；页面关闭时只有宿主提醒生效（且该事件不能是「关」）。
 - **macOS 分支尚未真机实测**。
 - 防双响的「同机」按页面地址判断（`localhost` / `127.0.0.1`）：用端口转发 / 隧道从另一台机器以 `127.0.0.1` 打开时会被误判成本机，此时请把防双响关掉。
-- 延迟：动态版 ≤ ~1.5s；静态版完成类实时（快照订阅），需要人介入类 ≤ ~1.5s（轮询 + 宿主 3s 节流）。
+- 延迟：完成类实时（订阅会话快照），需要人介入类 ≤ ~1.5s（轮询 + 宿主 3s 节流）。
 - 导航图标走 DSH 的 `settings.section.icon` 槽（不碰外壳 DOM）；只有工作区静音标记仍依赖外壳的行结构，DSH 改版可能需要适配（「诊断信息」里能看到匹配计数）。
 - 依赖 DSH 内部事件契约（非公开 API），升级 DSH 后请先跑 `npm test`。
 
@@ -151,7 +163,7 @@ dsh plugin --profile desktop add link:./dsh-chime-alerts
 同一事件在网页和宿主同时开着时默认会各响一次；打开顶部的「防双响」，本机就只响一次。
 
 **设置会丢吗？**
-网页部分存浏览器（换浏览器要重设），宿主部分存 `~/.dsh/plugins/dsh-chime-alerts`，静态和动态安装互相继承。
+网页部分存浏览器（换浏览器要重设），宿主部分存 `~/.dsh/plugins/dsh-chime-alerts`，重装不丢。
 
 **能只用系统通知、不要网页声音吗？**
 能。顶部关掉「网页响铃」，事件卡片选「通知」。
@@ -160,7 +172,7 @@ dsh plugin --profile desktop add link:./dsh-chime-alerts
 
 | 文档 | 内容 |
 |---|---|
-| [docs/INSTALL.md](docs/INSTALL.md) | 静态 / 动态安装、卸载、排错 |
+| [docs/INSTALL.md](docs/INSTALL.md) | 安装、卸载、排错 |
 | [docs/TECHNICAL.md](docs/TECHNICAL.md) | 架构、事件契约、端点与鉴权、设置结构、测试与发版 |
 | [docs/REGISTRIES.md](docs/REGISTRIES.md) | 各市场准入要求与上架状态 |
 | [docs/TODO.md](docs/TODO.md) | 待办与已知取舍 |

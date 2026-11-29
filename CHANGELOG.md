@@ -12,6 +12,7 @@
 - **插件图标（新）**：补包根 `icon.svg`（36×36、透明底、不自绘 tile、自包含渐变；琥珀铃铛 `#F2B65C → #DE8A2E`，呼应已静音标记的 warn 琥珀），`package.json` 导出 `"./icon"` 并列入 `files`；插件管理页的卡片与详情不再回退默认美术。
 - **分支结构**：仓库改为与 `dsh-tts-studio` 一致的 `main`（发布）+ `dev`（集成），新改动先合 `dev` 再随发版合进 `main`；流程写进 `docs/TECHNICAL.md` 第 10 节。
 - **贡献文档**：新增 `CONTRIBUTING.md`（代码结构、开发循环与冒烟清单、分支与提交、发版、文档规则）与 `.github/pull_request_template.md`（第一条自检就是「base 选的是 `dev`」）；README / README.en 的「参与」段改成与 `dsh-tts-studio` 同一措辞（`main` 只放发布版、从 `dev` 拉分支、base 改 `dev`），文档表补 `CONTRIBUTING.md` 链接，「开发」里的断言数同步为 470。
+- **安装文档对齐 `dsh-tts-studio`**：README / README.en 与 `docs/INSTALL.md` 改成同一套四段式——让 DSH 自己装（创造模式）→ 插件页 → 命令行 link → npm，并补「怎么算装好了」；不再提供动态安装（`cordis_define` 粘贴）这条路，相关限制与 FAQ 措辞一并清掉。
 - **工程**：`.chunks/client.txt` 由 `tools/chunk-src.mjs` 重生成；版本 `0.6.1 → 0.6.2`（两处 `versionText()` 与 `package.json` 同改，`npm run check` 会比对）；`docs/TECHNICAL.md` 新增「11. 设置页外观（v0.6.2）」「12. 界面语言（i18n）」「13. 图标（v0.6.2）」，原「约定」顺延为 14。
 - **测试**：`npm run check` + `node tools/syntax-check.mjs`、`node tools/test-client.mjs`（146 项）、`node tools/test-client-web.mjs`（137 项）全过；静态版截图 `docs/screenshots/settings-dark-zh.png` 仍是 0.6.1 的界面，等真机重拍。
 
