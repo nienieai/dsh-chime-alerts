@@ -669,6 +669,22 @@ const settle = () => new Promise((r) => setTimeout(r, 10))
   dom.restore()
 }
 
+// 13b. v0.6.2：导航图标改为注册外壳的 settings.section.icon 槽
+// 回归背景：DSH 0.2.2 的导航行是 `button.navCell > span.navIcon(svg) + span.navLabel`，
+// 旧 DOM 方案取 svg.parentElement 拿到的是空文字的 span.navIcon，条件永不成立 → 回退齿轮。
+{
+  const env = makeEnv()
+  const reg = env.slotRegs.find((r) => r.options.name === 'settings.section.icon')
+  ok(reg !== undefined, '注册 settings.section.icon 槽')
+  ok(reg !== undefined && reg.options.id === 'chime-alerts', '图标 id 与设置分区一致')
+  ok(reg !== undefined && reg.options.order === 25, '图标 order 与分区一致（25）')
+  const drawn = reg === undefined ? [] : render({ type: reg.component, props: { size: 16, active: true } })
+  const svg = drawn.find((n) => n.type === 'svg')
+  ok(svg !== undefined, '图标组件渲染出 svg')
+  ok(svg !== undefined && svg.props['data-chime-nav-icon'] === '1', 'svg 带 data-chime-nav-icon（DOM 兜底据此让路）')
+  ok(svg !== undefined && svg.props.width === 16 && svg.props.height === 16, '尺寸跟随槽传入的 size')
+}
+
 // 17. 提醒方式的新语义（动态版）：三选一管宿主，宿主没接管时浏览器照常提醒
 {
   // 宿主提醒关着（默认）：选了「通知」也照常出声；网页通知默认关

@@ -1112,6 +1112,20 @@ const flush = () => new Promise((r) => setTimeout(r, 0))
   dom.restore()
 }
 
+// 15d. v0.6.2：导航图标改为注册外壳的 settings.section.icon 槽（与动态版同一套）
+// 回归背景：DSH 0.2.2 的导航行是 `button.navCell > span.navIcon(svg) + span.navLabel`，
+// 旧 DOM 方案取 svg.parentElement 拿到的是空文字的 span.navIcon，条件永不成立 → 回退齿轮。
+{
+  const env = makeEnv()
+  const reg = env.slotRegs.find((r) => r.options.name === 'settings.section.icon')
+  ok(reg !== undefined, '注册 settings.section.icon 槽')
+  ok(reg !== undefined && reg.options.id === 'chime-alerts', '图标 id 与设置分区一致')
+  const drawn = reg === undefined ? [] : render({ type: reg.component, props: { size: 16 } })
+  const svg = drawn.find((n) => n.type === 'svg')
+  ok(svg !== undefined, '图标组件渲染出 svg')
+  ok(svg !== undefined && svg.props['data-chime-nav-icon'] === '1', 'svg 带 data-chime-nav-icon')
+}
+
 // 15c. 打开页面时不得补响宿主积压事件（并发轮询竞态）
 // 真机症状：关掉页面一段时间再打开，网页合成音"一股脑全响"。
 // 成因：/sysget 慢时，1500ms 定时器先发出一次 after=0 的轮询，随后 loadHostBeep 的链式请求
