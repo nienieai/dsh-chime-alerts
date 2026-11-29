@@ -6,10 +6,9 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 [![DSH plugin](https://img.shields.io/badge/DSH-plugin-4b8bf5)](https://github.com/topics/dsh-plugin)
-[![version](https://img.shields.io/badge/version-0.6.1-blue)](CHANGELOG.md)
 [![npm](https://img.shields.io/npm/v/dsh-chime-alerts?label=npm&color=cb3837)](https://www.npmjs.com/package/dsh-chime-alerts)
 [![platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-8a8a8a)](#跨平台)
-[![tests](https://img.shields.io/badge/tests-470%20assertions-2ea44f)](docs/TECHNICAL.md#9-测试与生成物)
+[![tests](https://img.shields.io/badge/tests-310%20assertions-2ea44f)](docs/TECHNICAL.md#9-测试与生成物)
 [![stars](https://img.shields.io/github/stars/nienieai/dsh-chime-alerts?style=social)](https://github.com/nienieai/dsh-chime-alerts)
 
 ![声音提醒设置页顶部：总开关、三个通道状态、防双响，下面是「任务完成」分组里的任务完成卡片（网页音、音量、宿主提醒三选一、通知等级）](docs/screenshots/hero-dark-zh.png)
