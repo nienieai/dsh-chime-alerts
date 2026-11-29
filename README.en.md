@@ -26,7 +26,7 @@ When something happens in DSH that you would want to know about, you get a chime
 - 🔇 **Dedupe**: when both the page and the host are on, a given machine chimes once.
 - 🌙 **Per-workspace mute**, with a small read-only marker next to the workspace title.
 - 🖥️ **Cross-platform**: tested on Windows and on Linux (Ubuntu 22.04); macOS implemented, awaiting a real-machine test.
-- 🈶 **Bilingual UI** (Chinese / English), following the DSH language setting.
+- 🈶 **Follows all 8 DSH UI languages** (Chinese, English, 日本語, Español, Français, Deutsch, Русский, Português): the settings page, the page's own strings and the plugin detail follow the DSH language setting, falling back to English when a string is missing.
 
 ## Why install it
 
@@ -184,7 +184,7 @@ If this plugin saves you time, a ⭐ is the best thanks.
 ## Notes
 
 - **How it was built**: code and documentation were produced with **AI agent tooling**; the human set direction, made the trade-offs and accepted the result.
-- **Translations**: the English README and the English UI strings were translated by an AI agent; wording may be off in places. Issues and PRs welcome.
+- **Translations**: the English README and all UI strings were translated by AI agents; wording may be off in places. Issues and PRs welcome.
 - **Screenshots**: taken from the real UI, with workspace names replaced by sample names.
 
 This is an **unofficial community project**, not affiliated with or endorsed by DeepSeek; "DeepSeek" in the name only identifies the harness it plugs into.

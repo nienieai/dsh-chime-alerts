@@ -25,11 +25,13 @@
     "./client": {
       "default": "./lib/client.web.js"
     },
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
     "dynamic",
+    "locale",
     "cordis.patch.yml",
     "docs",
     "!docs/screenshots",
@@ -42,8 +44,8 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify && node tools/test-host.mjs && node tools/test-client.mjs && node tools/test-client-web.mjs",
-    "check": "node --check lib/index.js && node --check lib/host.js && node --check lib/client.web.js && node tools/syntax-check.mjs && node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify",
+    "test": "node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify && node tools/test-host.mjs && node tools/test-client.mjs && node tools/test-client-web.mjs && node tools/test-i18n.mjs",
+    "check": "node --check lib/index.js && node --check lib/host.js && node --check lib/client.web.js && node tools/syntax-check.mjs && node tools/build-body.mjs --verify && node tools/chunk-src.mjs --verify && node tools/test-i18n.mjs",
     "body": "node tools/build-body.mjs",
     "chunks": "node tools/build-body.mjs && node tools/chunk-src.mjs"
   },

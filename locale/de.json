@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Klangbenachrichtigungen",
+    "description": "Klangbenachrichtigungen für zehn Agent-Ereignisse: Abschluss, Unteraufgabe, Hintergrundauftrag, Freigabe, Plugin-Freigabe, Frage, Planprüfung, blockiertes Ziel, Unterbrechung und Auftragsfehler. Jedes Ereignis ist aus, Piepton oder Benachrichtigung; Host-Hinweise bleiben bei geschlossener Seite aktiv."
+  }
+}

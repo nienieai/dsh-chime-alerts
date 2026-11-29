@@ -141,7 +141,8 @@ DSH 没有公开的「提醒事件」API，插件从三处拼出十类事件：
 
 ```sh
 npm test       # 460 项断言：tools/test-host.mjs 187 + test-client.mjs 140 + test-client-web.mjs 133
-npm run check  # 语法检查 + 版本一致性 + 生成物一致性
+               #  += tools/test-i18n.mjs（v0.6.2 起：i18n 覆盖与两份客户端字典一致性）
+npm run check  # 语法检查 + 版本一致性 + 生成物一致性 + i18n 覆盖
 ```
 
 - 测试用 `node:test` 直接跑，无需 DSH 进程：宿主测试用假 `ctx` 与假文件系统，客户端测试用 `tools/fake-dom.mjs` 造最小 DOM 与假 React。
@@ -173,7 +174,18 @@ npm 上同一版本不能发两次——要补发只能提升版本号（或 72 
 - **下拉是自绘的**（`DrawnSelect`，两份客户端各一份）：可见控件是 32px 无边框 chip（`radius:12px`、`layer-3`、hover 浮底色、`focus-visible` 2px 焦点圈、右侧 14px chevron `--dsw-alias-label-caption`，展开转 180°）；菜单 `position:fixed` 挂在组件里（设置面板滚动不会裁掉），`radius:16px`、`background:var(--dsw-menu-surface-fill)` + `backdrop-filter:var(--dsw-menu-backdrop-filter)`、`box-shadow:var(--dsw-elevation-prominent)`、`padding:4px`；每项 `min-height:34px`、`padding:6px 8px`、`radius:12px`、13/20，选中行右侧一枚 14px 勾，禁用项 `opacity:.4`。定位与步进的纯函数是 `selectMenuBox(trigger, viewport, count)`（最宽 360px、右边界对齐、下方不够且上方更宽时翻上去）与 `selectStep(options, from, delta)`（跳过禁用、首尾回绕）。语义：触发键 `role="combobox"` + `aria-expanded` / `aria-activedescendant`，列表 `role="listbox"`、项 `role="option" aria-selected`；键盘 ↑↓ / Home / End / Enter / Space / Esc / Tab，点外部关闭；选中仍走原来的 `onChange`（`sysset` / store 更新逻辑一行没动）。
 - **原生 `<select>` 以隐藏值载体保留**：`DrawnSelect` 里仍渲染一个 `<select>`（`.snd-select-native`，`aria-hidden`、`tabindex=-1`、1px 透明、`pointer-events:none`），选项与当前值都同步。这样设置逻辑、表单语义与两套测试对 `select.onChange` 的驱动方式完全不用改；可见 UI 由 chip + 菜单承担。
 
-## 12. 约定
+## 12. 界面语言（i18n，v0.6.2）
+
+与 `dsh-tts-studio` 同一套做法：**中文是源文、英文是字典键、其余语言查表、缺译回落英文**。
+
+- `T(zh, en)`：`LANG === 'zh'` 返回中文；否则从 `MESSAGES[LANG][en]` 取译，取不到就返回 `en`。调用点一行没改。
+- 语言来源：`langTag(raw)` 取 DSH locale 的 base tag（`zh-CN` → `zh`，`pt-BR` → `pt`），不在 `LOCALES = ['zh','en','ja','es','fr','de','ru','pt']` 里的回落 `en`；`bindLocale()` 订阅 locale 变化后用它重算 `LANG` 并重注册设置分区。
+- `MESSAGES`：`ja` / `es` / `fr` / `de` / `ru` / `pt` 六张，键是 `T()` 的第二参数原文。动态拼接的字符串（如 `enabledCount() + ' / ' + KIND_ORDER.length + T(' events will alert', ' events will alert')`）的英文键在运行时才成形，查不到表时按设计回落英文——与 tts 一致。
+- **系统音效名保留原文**（`Ding`、`Chimes`、`Windows Default`、`Basso` 等是 Windows / freedesktop 的资产名），只翻译 `·` 后面的描述；`DeepSeek` / `DSH` / `PowerShell` / `v0.6.2` / `(no-fs)` 等不动。
+- 插件元数据：`locale/{zh,en,ja,es,fr,de,ru,pt}.json` 提供插件详情页的 `title` / `description`（对齐 tts 的 `locale/` 机制），`package.json` 的 `exports` 与 `files` 已含 `locale`。
+- **测试**：`tools/test-i18n.mjs` 解析两份客户端里的 `MESSAGES` 字面量，断言「`T()` 用到的每个英文键在 6 张表里都有值、没有空值、两份客户端的表逐键相同」；已接进 `npm run check` 与 `npm test`，漏译会直接 FAIL。
+
+## 13. 约定
 
 - 只用公开的 `ctx` API 与已探测的 DSH 服务；依赖 DSH 内部事件契约的地方都在代码里写了「旧形态 / 新形态」双分支。
 - 浏览器半不发网络请求，只访问本机端点；宿主半不读会话正文，只读事件与元数据。

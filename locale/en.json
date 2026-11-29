@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sound alerts",
+    "description": "Sound alerts for ten agent events: completion, subagent completion, job completion, approval, plugin approval, question, plan review, goal blocked, interruption and job failure. Each event is off, beep or notify; host alerts keep working with the page closed."
+  }
+}
