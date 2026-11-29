@@ -1,5 +1,15 @@
 # 更新日志
 
+## v0.6.2
+
+**设置页换皮，结构与行为不动**：分组、行序、开关语义、文案、i18n 全部保持原样，只把外观与三处下拉换成 DSH 设置页那一套（跟 `dsh-tts-studio` 的 0.6.x 设置页同一份规格）。宿主代码一行没改，宿主侧 187 项测试不受影响。
+
+- **外观对齐 DSH**：分组卡 `.5px border-l4` + `layer-2` 底 + 12px 圆角；行 `.5px border-l2` + `layer-1` 底 + 10px 圆角；开关换成 DSH primitive 的精确值（36×20、2px 内边距、16px 圆点、`corner-shape:round`，关 `border-l3`/`switch-thumb`、开 `brand-primary`/`label-primary-foreground`）；三选一换成 DSH Segmented（轨道 `layer-3`、选中块 `layer-1` + soft 阴影）；滑条 14px 圆点 + 4px 槽；按钮/图标键 32px + `radius-md`；徽章与 chip 补 `corner-shape:round`；悬停提示换成 DSH Tooltip 薄片。
+- **三处下拉自绘**（网页音 / 宿主音 / 通知等级）：可见控件是 32px 无边框 chip（`radius-md`、hover 浮底色、右侧 14px chevron，展开转 180°），菜单是 DSH 的菜单底座（`radius-lg` 16px、`--dsw-menu-surface-fill` + backdrop 模糊、`--dsw-elevation-prominent`、4px 内边距、34px 行高、13/20、选中行右侧打勾、禁用项半透明）；`position:fixed` 挂在下拉里，右边界对齐触发键、下方 4px，下方放不下而上方更宽时翻上去，宽度最宽 360px。键盘与语义补齐：`role="combobox"` + `aria-expanded`/`aria-activedescendant`、列表 `role="listbox"`、项 `role="option" aria-selected`，↑↓（跳过禁用、首尾回绕）、Home/End、Enter/Space、Esc（关闭并还焦点）、Tab、点外部关闭。
+- **原生 `<select>` 保留为隐藏值载体**：`aria-hidden`、不可聚焦、1px 透明，选项与值同步；设置逻辑与两套客户端测试对 `select.onChange` 的驱动方式不变（否则要重写 20 多条断言，而那是测试基础设施的耦合，不是行为变化）。
+- **工程**：`.chunks/client.txt` 由 `tools/chunk-src.mjs` 重生成；版本 `0.6.1 → 0.6.2`（两处 `versionText()` 与 `package.json` 同改，`npm run check` 会比对）；`docs/TECHNICAL.md` 新增「11. 设置页外观（v0.6.2）」。
+- **测试**：`npm run check` + `node tools/syntax-check.mjs`、`node tools/test-client.mjs`（140 项）、`node tools/test-client-web.mjs`（133 项）全过；静态版截图 `docs/screenshots/settings-dark-zh.png` 仍是 0.6.1 的界面，等真机重拍。
+
 ## v0.6.1
 
 **一次完整的安全审计与加固**：插件自己开的本地 HTTP 端点此前没有任何鉴权，其中一条链路可以被打成「任意网页 → 持久化代码执行」。本版修掉了这条链，并顺带修掉一批会让提醒静默丢失的问题。

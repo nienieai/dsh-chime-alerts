@@ -161,7 +161,19 @@ npm run check  # 语法检查 + 版本一致性 + 生成物一致性
 
 npm 上同一版本不能发两次——要补发只能提升版本号（或 72 小时内 unpublish）。
 
-## 11. 约定
+## 11. 设置页外观（v0.6.2）
+
+结构没变（hero → 通道 chips → 事件分组 → 每行「开关 / 网页音 / 音量 / 宿主提醒」→ 诊断 → 工作区静音），只把外观换成 DSH 设置页那一套 token：
+
+- **分组卡与行**：`border:.5px solid var(--dsw-alias-border-l4)`、`border-radius:12px`、`background:var(--dsw-alias-bg-layer-2)`；行 `border:.5px solid var(--dsw-alias-border-l2)`、`radius:10px`、`background:var(--dsw-alias-bg-layer-1)`、`padding:10px 12px`。分层是页面 layer-1 / 分组 layer-2 / 行内控件 layer-3、输入 layer-1。
+- **开关**：DSH primitive 的精确值——`36×20`、`padding:2px`、`border-radius:999px` + `corner-shape:round`，关时轨道 `--dsw-alias-border-l3`、圆点 `--dsw-alias-switch-thumb`，开时轨道 `--dsw-alias-brand-primary`、圆点 `--dsw-alias-label-primary-foreground`，圆点位移 `translate`（沿用 `margin-left:auto`）。**`corner-shape:round` 必须成对写**：DSH 的 `corner-shape.css` 在 `*` 上设了 `superellipse(1.5)`，不写这句胶囊两端会被削平、圆点变圆角方块。
+- **三选一**：DSH 的 Segmented——轨道 `layer-3`、`radius:12px`、`padding:2px`；选中块 `layer-1` + `--dsw-elevation-soft`、`radius:8px`。
+- **滑条**：4px 槽画在 `input` 自身的 `background` 上，滑块 14px、`radius:50%` + `corner-shape:round`、2px 与行同色的描边。
+- **按钮 / 图标键 / 徽章 / chip / 提示**：按钮与图标键 32px、`radius:12px`、底色 `layer-3`（图标键透明、hover 才浮 `--dsw-alias-interactive-bg-hover`）；徽章与 chip 是 `999px` 胶囊 + `corner-shape:round`；悬停提示换成 DSH Tooltip 的薄片（`--dsw-alias-tooltip-bg` / `--dsw-alias-tooltip-label`、`radius:8px`、无阴影）。
+- **下拉是自绘的**（`DrawnSelect`，两份客户端各一份）：可见控件是 32px 无边框 chip（`radius:12px`、`layer-3`、hover 浮底色、`focus-visible` 2px 焦点圈、右侧 14px chevron `--dsw-alias-label-caption`，展开转 180°）；菜单 `position:fixed` 挂在组件里（设置面板滚动不会裁掉），`radius:16px`、`background:var(--dsw-menu-surface-fill)` + `backdrop-filter:var(--dsw-menu-backdrop-filter)`、`box-shadow:var(--dsw-elevation-prominent)`、`padding:4px`；每项 `min-height:34px`、`padding:6px 8px`、`radius:12px`、13/20，选中行右侧一枚 14px 勾，禁用项 `opacity:.4`。定位与步进的纯函数是 `selectMenuBox(trigger, viewport, count)`（最宽 360px、右边界对齐、下方不够且上方更宽时翻上去）与 `selectStep(options, from, delta)`（跳过禁用、首尾回绕）。语义：触发键 `role="combobox"` + `aria-expanded` / `aria-activedescendant`，列表 `role="listbox"`、项 `role="option" aria-selected`；键盘 ↑↓ / Home / End / Enter / Space / Esc / Tab，点外部关闭；选中仍走原来的 `onChange`（`sysset` / store 更新逻辑一行没动）。
+- **原生 `<select>` 以隐藏值载体保留**：`DrawnSelect` 里仍渲染一个 `<select>`（`.snd-select-native`，`aria-hidden`、`tabindex=-1`、1px 透明、`pointer-events:none`），选项与当前值都同步。这样设置逻辑、表单语义与两套测试对 `select.onChange` 的驱动方式完全不用改；可见 UI 由 chip + 菜单承担。
+
+## 12. 约定
 
 - 只用公开的 `ctx` API 与已探测的 DSH 服务；依赖 DSH 内部事件契约的地方都在代码里写了「旧形态 / 新形态」双分支。
 - 浏览器半不发网络请求，只访问本机端点；宿主半不读会话正文，只读事件与元数据。
